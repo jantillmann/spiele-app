@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Mühle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+#brett { height: min(640px, calc(100vh - 172px)); min-height: 380px; aspect-ratio: 1; background: #e9cf9a; border: 4px solid #6b4a1e; border-radius: 16px; }
+.linie { fill: none; stroke: #4a3312; stroke-width: 6; }
+.punkt { fill: #4a3312; }
+.stein { stroke-width: 5; }
+.stein.s1 { fill: #fff; stroke: #1b1b1b; }
+.stein.s2 { fill: #1b1b1b; stroke: #777; }
+.stein.wahl { stroke: #1faa2c; stroke-width: 10; }
+.stein.wegbar { stroke: #e02020; stroke-width: 10; }
+.stein.letzter { stroke: #ff9800; stroke-width: 9; }
+.ziel { fill: #1faa2c; stroke: #0c5d14; stroke-width: 4; }
+.kreuz { stroke: #e02020; stroke-width: 9; stroke-linecap: round; opacity: .7; }
+.treffer { fill: transparent; cursor: pointer; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Mühle</h1>
+  <div class="rechts">
+    <button class="knopf" id="zurueck">Zug zurück</button>
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div class="info"><b>Du</b>Weiß<br>Steine auf dem Brett<span class="gross" id="n1"></span>Noch zu setzen<span class="gross" id="s1"></span></div>
+  <svg id="brett" viewBox="0 0 700 700"></svg>
+  <div class="info"><b>Computer</b>Schwarz<br>Steine auf dem Brett<span class="gross" id="n2"></span>Noch zu setzen<span class="gross" id="s2"></span>Stufe: <span id="stufe"></span></div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+// Punkte: Ring 0 außen, 1 Mitte, 2 innen; je 8 Punkte im Uhrzeigersinn ab links oben
+const NACH = [], MUEHLEN = [];
+for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) {
+  const p = r * 8 + i;
+  NACH[p] = [r * 8 + (i + 1) % 8, r * 8 + (i + 7) % 8];
+  if (i % 2) { if (r > 0) NACH[p].push(p - 8); if (r < 2) NACH[p].push(p + 8); }
+}
+for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i += 2) MUEHLEN.push([r * 8 + i, r * 8 + i + 1, r * 8 + (i + 2) % 8]);
+for (let i = 1; i < 8; i += 2) MUEHLEN.push([i, i + 8, i + 16]);
+const MVON = NACH.map((_, p) => MUEHLEN.filter(m => m.includes(p)));
+function xy(p) {
+  const r = p >> 3, i = p & 7, lo = r, hi = 6 - r, m = 3;
+  const g = [[lo, lo], [m, lo], [hi, lo], [hi, m], [hi, hi], [m, hi], [lo, hi], [lo, m]][i];
+  return [50 + g[0] * 100, 50 + g[1] * 100];
+}
+
+let Z, verlauf = [], stufe = 'leicht', busy = false, geaendert = false, hinweis = '';
+
+function neuerStand() { return { b: Array(24).fill(0), setz: [9, 9], zug: 1, entf: false, wahl: -1, ende: 0, letzter: null }; }
+function kopie(o) { return JSON.parse(JSON.stringify(o)); }
+
+function inM(b, p) { const s = b[p]; return MVON[p].some(m => b[m[0]] === s && b[m[1]] === s && b[m[2]] === s); }
+function zahl(b, s) { let n = 0; for (let i = 0; i < 24; i++) if (b[i] === s) n++; return n; }
+function einfach(b, setz, s) {
+  const z = [];
+  if (setz[s - 1] > 0) { for (let i = 0; i < 24; i++) if (!b[i]) z.push([-1, i]); }
+  else {
+    const flug = zahl(b, s) === 3;
+    for (let i = 0; i < 24; i++) if (b[i] === s) {
+      if (flug) { for (let j = 0; j < 24; j++) if (!b[j]) z.push([i, j]); }
+      else for (const j of NACH[i]) if (!b[j]) z.push([i, j]);
+    }
+  }
+  return z;
+}
+function wegbar(b, g) {
+  const frei = [], alle = [];
+  for (let i = 0; i < 24; i++) if (b[i] === g) { alle.push(i); if (!inM(b, i)) frei.push(i); }
+  return frei.length ? frei : alle;
+}
+function wert(b, setz, s) {
+  const g = 3 - s;
+  let v = 14 * ((zahl(b, s) + setz[s - 1]) - (zahl(b, g) + setz[g - 1]));
+  for (const m of MUEHLEN) {
+    let e = 0, f = 0;
+    for (const p of m) { if (b[p] === s) e++; else if (b[p] === g) f++; }
+    if (e === 3) v += 4; else if (f === 3) v -= 4;
+    else if (e === 2 && f === 0) v += 3; else if (f === 2 && e === 0) v -= 3;
+  }
+  if (!setz[0] && !setz[1]) v += Math.min(12, einfach(b, setz, s).length) - Math.min(12, einfach(b, setz, g).length);
+  return v;
+}
+function suche(b, setz, s, t, al, be) {
+  const g = 3 - s;
+  if (!setz[0] && !setz[1] && zahl(b, s) < 3) return -10000 - t;
+  const z = einfach(b, setz, s);
+  if (!z.length) return -10000 - t;
+  if (t <= 0) return wert(b, setz, s);
+  let best = -Infinity;
+  for (const [v, n] of z) {
+    if (v >= 0) b[v] = 0; else setz[s - 1]--;
+    b[n] = s;
+    const weg = inM(b, n) ? wegbar(b, g) : [-1];
+    for (const w of weg) {
+      if (w >= 0) b[w] = 0;
+      const x = -suche(b, setz, g, t - 1, -be, -al);
+      if (w >= 0) b[w] = g;
+      if (x > best) best = x;
+      if (best > al) al = best;
+      if (al >= be) break;
+    }
+    b[n] = 0;
+    if (v >= 0) b[v] = s; else setz[s - 1]++;
+    if (al >= be) break;
+  }
+  return best;
+}
+function besterZug() {
+  const b = Z.b.slice(), setz = Z.setz.slice();
+  const t = { leicht: 1, mittel: 3, schwer: 4 }[stufe];
+  const rauschen = { leicht: 9, mittel: 1.5, schwer: 0 }[stufe];
+  let best = -Infinity, wahl = [];
+  for (const [v, n] of einfach(b, setz, 2)) {
+    if (v >= 0) b[v] = 0; else setz[1]--;
+    b[n] = 2;
+    const weg = inM(b, n) ? wegbar(b, 1) : [-1];
+    for (const w of weg) {
+      if (w >= 0) b[w] = 0;
+      const x = -suche(b, setz, 1, t - 1, -Infinity, Infinity) + Math.random() * rauschen;
+      if (w >= 0) b[w] = 1;
+      if (x > best) { best = x; wahl = [{ von: v, nach: n, weg: w }]; }
+      else if (x === best) wahl.push({ von: v, nach: n, weg: w });
+    }
+    b[n] = 0;
+    if (v >= 0) b[v] = 2; else setz[1]++;
+  }
+  return wahl[Math.floor(Math.random() * wahl.length)];
+}
+
+function zielVon(i) {
+  if (zahl(Z.b, 1) === 3) return Z.b.map((s, j) => s ? -1 : j).filter(j => j >= 0);
+  return NACH[i].filter(j => !Z.b[j]);
+}
+// Prüft, ob Spieler s (am Zug) verloren hat
+function pruefeEnde(s) {
+  if (Z.setz[0] || Z.setz[1]) return false;
+  if (zahl(Z.b, s) < 3 || !einfach(Z.b, Z.setz, s).length) { Z.ende = 3 - s; return true; }
+  return false;
+}
+function sichern() { Opa.speichern('muehle', { Z, verlauf, stufe, geaendert }); }
+function schnappschuss() { verlauf.push(kopie(Z)); if (verlauf.length > 60) verlauf.shift(); geaendert = false; }
+
+function zeichne() {
+  let s = '';
+  for (let r = 0; r < 3; r++) { const a = 50 + r * 100, w = 600 - r * 200; s += `<rect class="linie" x="${a}" y="${a}" width="${w}" height="${w}"/>`; }
+  s += '<path class="linie" d="M350 50V250M350 450V650M50 350H250M450 350H650"/>';
+  const meinZug = Z.zug === 1 && !Z.ende && !busy;
+  const ziele = meinZug && !Z.entf && Z.wahl >= 0 ? zielVon(Z.wahl) : [];
+  const weg = meinZug && Z.entf ? wegbar(Z.b, 2) : [];
+  const L = Z.letzter;
+  for (let p = 0; p < 24; p++) {
+    const [x, y] = xy(p);
+    s += `<circle class="punkt" cx="${x}" cy="${y}" r="10"/>`;
+    if (Z.b[p]) {
+      const kl = 'stein s' + Z.b[p] + (p === Z.wahl ? ' wahl' : '') + (weg.includes(p) ? ' wegbar' : '') + (L && L.nach === p && Z.b[p] === 2 ? ' letzter' : '');
+      s += `<circle class="${kl}" cx="${x}" cy="${y}" r="36"/>`;
+    } else if (L && L.weg === p) {
+      s += `<path class="kreuz" d="M${x - 22} ${y - 22}L${x + 22} ${y + 22}M${x + 22} ${y - 22}L${x - 22} ${y + 22}"/>`;
+    }
+    if (ziele.includes(p)) s += `<circle class="ziel" cx="${x}" cy="${y}" r="20"/>`;
+    s += `<circle class="treffer" data-p="${p}" cx="${x}" cy="${y}" r="48"/>`;
+  }
+  document.getElementById('brett').innerHTML = s;
+  for (const sp of [1, 2]) {
+    document.getElementById('n' + sp).textContent = zahl(Z.b, sp);
+    document.getElementById('s' + sp).textContent = Z.setz[sp - 1];
+  }
+  document.getElementById('stufe').textContent = Opa.stufenName[stufe];
+  document.getElementById('zurueck').disabled = busy || (verlauf.length < 2 && !geaendert);
+
+  if (Z.ende === 1) return Opa.status('Du hast gewonnen! Glückwunsch!', 'gut');
+  if (Z.ende === 2) return Opa.status('Der Computer hat gewonnen. Gleich noch einmal?', 'schlecht');
+  if (Z.zug === 2) return Opa.status('Der Computer überlegt …');
+  if (hinweis) return Opa.status(hinweis, 'schlecht');
+  const vor = L && L.weg >= 0 ? 'Der Computer hat dir einen Stein genommen. ' : '';
+  if (Z.entf) Opa.status('Mühle! Klicke auf einen rot markierten schwarzen Stein, um ihn wegzunehmen.', 'gut');
+  else if (Z.setz[0] > 0) Opa.status(vor + 'Du bist dran: Klicke auf einen freien Punkt, um einen Stein zu setzen.');
+  else if (Z.wahl < 0) Opa.status(vor + (zahl(Z.b, 1) === 3 ? 'Du hast nur noch drei Steine und darfst springen. Klicke auf einen weißen Stein.' : 'Du bist dran: Klicke auf einen deiner weißen Steine.'));
+  else Opa.status('Klicke jetzt auf einen grün markierten Punkt.');
+}
+
+function klick(p) {
+  if (busy || Z.ende || Z.zug !== 1) return;
+  hinweis = '';
+  if (Z.entf) {
+    if (!wegbar(Z.b, 2).includes(p)) {
+      if (Z.b[p] === 2) hinweis = 'Dieser Stein steht in einer Mühle und ist geschützt. Nimm einen rot markierten.';
+      return zeichne();
+    }
+    Z.b[p] = 0; Z.entf = false; Z.letzter = null;
+    return zugFertig();
+  }
+  if (Z.setz[0] > 0) {
+    if (Z.b[p]) return;
+    geaendert = true;
+    Z.b[p] = 1; Z.setz[0]--; Z.letzter = null;
+    if (inM(Z.b, p)) { Z.entf = true; sichern(); return zeichne(); }
+    return zugFertig();
+  }
+  if (Z.b[p] === 1) {
+    if (zielVon(p).length) Z.wahl = p; else { Z.wahl = -1; hinweis = 'Dieser Stein ist eingeklemmt und kann nicht ziehen. Nimm einen anderen.'; }
+    return zeichne();
+  }
+  if (Z.wahl >= 0 && !Z.b[p] && zielVon(Z.wahl).includes(p)) {
+    geaendert = true;
+    Z.b[Z.wahl] = 0; Z.b[p] = 1; Z.wahl = -1; Z.letzter = null;
+    if (inM(Z.b, p)) { Z.entf = true; sichern(); return zeichne(); }
+    return zugFertig();
+  }
+}
+function zugFertig() {
+  geaendert = true;
+  Z.wahl = -1; Z.zug = 2;
+  if (pruefeEnde(2)) { sichern(); return zeichne(); }
+  computerStart();
+}
+function computerStart() {
+  busy = true; sichern(); zeichne();
+  setTimeout(() => {
+    const z = besterZug();
+    if (z.von >= 0) Z.b[z.von] = 0; else Z.setz[1]--;
+    Z.b[z.nach] = 2;
+    if (z.weg >= 0) Z.b[z.weg] = 0;
+    Z.letzter = z; Z.zug = 1; busy = false;
+    if (!pruefeEnde(1)) schnappschuss(); else geaendert = true;
+    sichern(); zeichne();
+  }, 800);
+}
+document.getElementById('brett').addEventListener('click', e => {
+  const t = e.target.closest('[data-p]');
+  if (t) klick(+t.dataset.p);
+});
+document.getElementById('zurueck').onclick = () => {
+  if (busy) return;
+  if (!geaendert) { if (verlauf.length < 2) return; verlauf.pop(); }
+  Z = kopie(verlauf[verlauf.length - 1]);
+  geaendert = false; hinweis = '';
+  sichern(); zeichne();
+};
+document.getElementById('neu').onclick = async () => {
+  if (busy) return;
+  const s = await Opa.frageStufe(stufe);
+  if (!s) return;
+  stufe = s; start();
+};
+function start() { Z = neuerStand(); verlauf = []; hinweis = ''; schnappschuss(); sichern(); zeichne(); }
+
+const alt = Opa.laden('muehle');
+if (alt && alt.Z && alt.verlauf && alt.verlauf.length) {
+  Z = alt.Z; verlauf = alt.verlauf; stufe = alt.stufe || 'leicht'; geaendert = !!alt.geaendert;
+  if (Z.zug === 2 && !Z.ende) computerStart(); else zeichne();
+} else start();
+</script>
+</body>
+</html>

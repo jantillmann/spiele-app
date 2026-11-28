@@ -1,0 +1,171 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: system-ui, "Noto Sans", Roboto, Arial, sans-serif;
+  font-size: 25px;
+  color: #1b1b1b;
+  background: #f2ede1;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: auto;
+}
+
+/* Kopfzeile */
+.kopf {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: #1f3a5f;
+  color: #fff;
+}
+.kopf h1 { margin: 0; font-size: 36px; flex: 1; text-align: center; white-space: nowrap; }
+.kopf .rechts { display: flex; gap: 12px; }
+
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 6px 20px;
+  font: inherit;
+  font-size: 25px;
+  font-weight: 700;
+  color: #1b1b1b;
+  background: #fff;
+  border: 3px solid #1b1b1b;
+  border-radius: 12px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.knopf:hover { background: #ffe58a; }
+.knopf:active { background: #ffd23f; }
+.knopf:focus-visible { outline: 4px solid #ff9800; outline-offset: 2px; }
+.knopf:disabled { opacity: .45; cursor: default; background: #fff; }
+.knopf.haupt { background: #2e7d32; color: #fff; border-color: #14451a; }
+.knopf.haupt:hover { background: #1f5f24; }
+
+/* Hinweiszeile */
+.status {
+  flex: none;
+  min-height: 56px;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 29px;
+  font-weight: 700;
+  background: #fff8d6;
+  border-bottom: 2px solid #d8c98a;
+}
+.status.gut { background: #c9efc5; border-color: #6fb36a; }
+.status.schlecht { background: #ffd6cf; border-color: #d9867a; }
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  padding: 10px;
+}
+
+.info {
+  width: 236px;
+  padding: 12px;
+  background: #fff;
+  border: 3px solid #b9ad8e;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 24px;
+  line-height: 1.4;
+}
+.info b { font-size: 28px; display: block; }
+.info .gross { font-size: 44px; font-weight: 700; display: block; line-height: 1.2; }
+
+/* Dialog */
+.schleier {
+  position: fixed; inset: 0;
+  background: rgba(0, 0, 0, .55);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+}
+.fenster {
+  background: #fff;
+  border: 4px solid #1f3a5f;
+  border-radius: 18px;
+  padding: 26px 34px;
+  max-width: 900px;
+  text-align: center;
+}
+.fenster h2 { margin: 0 0 10px; font-size: 38px; }
+.fenster p { margin: 0 0 22px; font-size: 29px; }
+.fenster .reihe { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+.fenster .knopf { min-height: 74px; min-width: 160px; font-size: 29px; }
+
+/* Übersicht */
+.uebersicht { align-items: stretch; gap: 22px; padding: 14px 18px; }
+.titelbild {
+  flex: none;
+  height: 100%;
+  max-height: calc(100vh - 160px);
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 8px solid #fff;
+  border-radius: 18px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .35);
+  align-self: center;
+}
+.kacheln {
+  flex: 1;
+  max-width: 1000px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 14px;
+}
+.kachel {
+  grid-column: span 4;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px;
+  min-height: 120px;
+  background: #fff;
+  border: 4px solid #1f3a5f;
+  border-radius: 18px;
+  color: #1b1b1b;
+  font-size: 32px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.kachel.schmal { grid-column: span 3; }   /* obere Reihe: vier Kacheln */
+.kachel:hover { background: #ffe58a; }
+.kachel:focus-visible { outline: 5px solid #ff9800; outline-offset: 3px; }
+.kachel svg { height: 66px; width: 80px; flex: none; }
+.kachel.blau { background: #e6f0fb; }
+.kachel.blau:hover { background: #ffe58a; }
+[hidden] { display: none !important; }
+
+/* Anleitung */
+.anl-knopf { background: #ffd23f; }
+.anl-knopf:hover { background: #ffb300; }
+.anl { position: fixed; inset: 0; z-index: 200; background: #f2ede1; display: flex; flex-direction: column; }
+.anl-mitte { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 26px; padding: 16px 22px; }
+.anl-mitte img { max-width: 62%; max-height: 100%; border: 4px solid #1f3a5f; border-radius: 12px; box-shadow: 0 3px 12px rgba(0,0,0,.3); background: #fff; }
+.anl-rechts { flex: 1; max-width: 520px; align-self: stretch; display: flex; flex-direction: column; gap: 14px; }
+/* Text oben, Knöpfe unten: Die Knöpfe stehen bei jedem Schritt an derselben Stelle */
+.anl-inhalt { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.anl-bedienung { flex: none; display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
+.anl-nr { font-size: 26px; font-weight: 700; color: #1f3a5f; }
+.anl-text { font-size: 31px; line-height: 1.4; }
+.anl-text b { background: #fff3c4; padding: 0 5px; border-radius: 6px; }
+.anl-knoepfe { display: flex; gap: 14px; }
+.anl-zu { min-height: 66px; font-size: 27px; background: #ffd6cf; border-color: #8a1c10; }
+.anl-zu:hover { background: #ffb3a7; }
+.anl-knoepfe .knopf { flex: 1; min-height: 76px; font-size: 30px; }
+#einrichten { position: fixed; right: 10px; bottom: 6px; font-size: 16px; color: #777; }

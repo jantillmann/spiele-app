@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Kreuzworträtsel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+main { align-items: stretch; gap: 18px; }
+#links { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+#gitter { display: grid; gap: 0; }
+.zelle, .leer { width: var(--g); height: var(--g); }
+.zelle { position: relative; background: #fff; border: 2px solid #1b1b1b; margin: -1px; display: flex; align-items: center; justify-content: center; font-size: calc(var(--g) * .6); font-weight: 700; cursor: pointer; }
+.zelle small { position: absolute; left: 3px; top: 1px; font-size: max(12px, calc(var(--g) * .27)); font-weight: 700; color: #333; }
+.zelle.imwort { background: #ffe9a3; }
+.zelle.richtig { background: #c9efc5; color: #14451a; }
+.zelle.falsch { background: #ffc4ba; color: #b00000; }
+.zelle.cursor { background: #ffb300; box-shadow: inset 0 0 0 4px #c43e00; z-index: 2; }
+#rechts { flex: 1.35; min-width: 360px; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+#hilfen { display: flex; gap: 10px; flex-wrap: wrap; }
+#hilfen .knopf { flex: 1; font-size: 23px; padding: 6px 10px; min-height: 50px; }
+#fragen { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 3px solid #b9ad8e; border-radius: 14px; padding: 8px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-content: start; }
+#fragen h2 { font-size: 26px; margin: 4px 0; }
+.frage { font-size: 22px; line-height: 1.25; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.frage:hover { background: #fff3c4; }
+.frage.aktiv { background: #ffd23f; }
+.frage.fertig { color: #2e7d32; }
+.frage b { display: inline-block; min-width: 1.5em; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Kreuzworträtsel</h1>
+  <div class="rechts">
+    <button class="knopf" id="neu">Neues Rätsel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div id="links"><div id="gitter"></div></div>
+  <div id="rechts">
+    <div id="hilfen">
+      <button class="knopf" id="pruefen">Prüfen</button>
+      <button class="knopf" id="buchstabe">Buchstabe zeigen</button>
+      <button class="knopf" id="wort">Wort zeigen</button>
+    </div>
+    <div id="fragen"></div>
+  </div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+const WOERTER = `ELBE|Fluss durch Hamburg
+RHEIN|Fluss durch Köln
+MAIN|Fluss durch Frankfurt
+DONAU|Fluss durch Wien
+ISAR|Fluss durch München
+WESER|Fluss durch Bremen
+ODER|Grenzfluss zu Polen
+MOSEL|Fluss durch Trier
+NECKAR|Fluss durch Heidelberg
+SPREE|Fluss durch Berlin
+RUHR|Fluss im Kohlenrevier
+INN|Fluss durch Innsbruck
+NIL|Großer Strom in Ägypten
+ALPEN|Höchstes Gebirge Europas
+HARZ|Gebirge mit dem Brocken
+EIFEL|Mittelgebirge westlich des Rheins
+BERLIN|Hauptstadt von Deutschland
+ROM|Hauptstadt von Italien
+PARIS|Hauptstadt von Frankreich
+WIEN|Hauptstadt von Österreich
+BERN|Hauptstadt der Schweiz
+OSLO|Hauptstadt von Norwegen
+PRAG|Hauptstadt von Tschechien
+ATHEN|Hauptstadt von Griechenland
+MADRID|Hauptstadt von Spanien
+LONDON|Hauptstadt von England
+BONN|Frühere Bundeshauptstadt
+KIEL|Hauptstadt von Schleswig-Holstein
+MAINZ|Hauptstadt von Rheinland-Pfalz
+DRESDEN|Hauptstadt von Sachsen
+ERFURT|Hauptstadt von Thüringen
+ULM|Stadt mit dem höchsten Kirchturm der Welt
+BREMEN|Stadt der Stadtmusikanten
+HAMBURG|Stadt mit der Reeperbahn
+LEIPZIG|Messestadt in Sachsen
+ITALIEN|Land in Form eines Stiefels
+POLEN|Östliches Nachbarland Deutschlands
+SPANIEN|Land des Flamenco
+EUROPA|Unser Erdteil
+ASIEN|Größter Erdteil
+AFRIKA|Erdteil mit der Sahara
+NORDSEE|Meer vor Ostfriesland
+OSTSEE|Meer vor Rügen
+INSEL|Land mitten im Meer
+SEE|Stehendes Gewässer
+TEICH|Kleines Gewässer im Garten
+UFER|Rand eines Gewässers
+HAFEN|Anlegeplatz für Schiffe
+BOOT|Kleines Wasserfahrzeug
+ANKER|Er hält das Schiff am Grund
+SEGEL|Tuch am Mast
+MAST|Er trägt das Segel
+RUDER|Steuer eines Bootes
+BERG|Hohe Erhebung
+TAL|Senke zwischen Bergen
+WALD|Viele Bäume
+WIESE|Grasfläche
+ACKER|Feld des Bauern
+EICHE|Baum mit Eicheln
+BUCHE|Laubbaum mit Bucheckern
+TANNE|Weihnachtsbaum
+BIRKE|Baum mit weißer Rinde
+LINDE|Baum auf dem Dorfplatz
+AHORN|Baum mit dem Blatt in Kanadas Flagge
+AST|Dicker Zweig am Baum
+LAUB|Blätter der Bäume
+ROSE|Blume mit Dornen
+TULPE|Blume aus Holland
+NELKE|Blume im Knopfloch
+ASTER|Herbstblume
+MOHN|Rote Blume im Kornfeld
+KLEE|Bringt mit vier Blättern Glück
+EFEU|Kletterpflanze an Mauern
+GRAS|Es wächst auf der Wiese
+HEU|Getrocknetes Gras
+STROH|Getrocknete Getreidehalme
+WEIZEN|Getreide für helles Brot
+ROGGEN|Getreide für dunkles Brot
+HAFER|Getreide, Futter für Pferde
+GERSTE|Getreide für das Bier
+MAIS|Getreide mit gelben Kolben
+HUND|Bester Freund des Menschen
+KATZE|Sie fängt Mäuse
+PFERD|Reittier
+KUH|Sie gibt Milch
+SCHAF|Es liefert Wolle
+ZIEGE|Meckerndes Haustier
+ESEL|Graues Lasttier
+HAHN|Er kräht am Morgen
+HUHN|Es legt Eier
+GANS|Braten zu Sankt Martin
+ENTE|Schnatternder Wasservogel
+TAUBE|Vogel des Friedens
+ADLER|Wappenvogel Deutschlands
+EULE|Nachtvogel
+RABE|Großer schwarzer Vogel
+STORCH|Er bringt angeblich die Kinder
+AMSEL|Schwarzer Singvogel
+MEISE|Kleiner Singvogel am Futterhaus
+SPATZ|Frecher kleiner Vogel
+FUCHS|Schlaues Tier mit rotem Fell
+HASE|Tier mit langen Ohren
+REH|Scheues Waldtier
+HIRSCH|Waldtier mit Geweih
+IGEL|Tier mit Stacheln
+WOLF|Böses Tier bei Rotkäppchen
+MAUS|Kleines Nagetier
+BIENE|Sie macht Honig
+AMEISE|Fleißiges kleines Insekt
+FORELLE|Fisch im Bergbach
+HERING|Fisch für den Rollmops
+AAL|Schlangenförmiger Fisch
+LACHS|Rosafarbener Speisefisch
+KARPFEN|Fisch zu Silvester
+BROT|Der Bäcker backt es täglich
+BUTTER|Streichfett aus Milch
+MILCH|Getränk von der Kuh
+HONIG|Süßes von den Bienen
+SALZ|Weißes Gewürz
+PFEFFER|Scharfes Gewürz
+ZUCKER|Er macht den Kaffee süß
+MEHL|Gemahlenes Getreide
+SUPPE|Speise im tiefen Teller
+BRATEN|Fleischgericht am Sonntag
+WURST|Sie hat zwei Enden
+SCHINKEN|Geräuchertes vom Schwein
+KUCHEN|Gebäck zum Kaffee
+TORTE|Feines Gebäck mit Sahne
+SAHNE|Sie wird steif geschlagen
+KAFFEE|Heißes Getränk am Morgen
+TEE|Aufgussgetränk
+BIER|Getränk aus Hopfen und Malz
+WEIN|Getränk aus Trauben
+SEKT|Schaumwein
+SAFT|Getränk aus Obst
+APFEL|Er fällt nicht weit vom Stamm
+BIRNE|Obst und Leuchtmittel
+KIRSCHE|Rote Steinfrucht
+PFLAUME|Blaue Steinfrucht
+TRAUBE|Frucht der Rebe
+NUSS|Frucht mit harter Schale
+ERBSE|Die Prinzessin lag darauf
+BOHNE|Hülsenfrucht
+KOHL|Gemüse für die Roulade
+LAUCH|Porree
+GURKE|Grünes Gemüse im Salat
+RETTICH|Scharfe weiße Wurzel
+KARTOFFEL|Erdapfel
+ZWIEBEL|Sie bringt zum Weinen
+HAUS|Wohngebäude
+DACH|Oberer Abschluss des Hauses
+TOR|Treffer beim Fußball
+FENSTER|Glas in der Wand
+WAND|Seite eines Zimmers
+KELLER|Unterstes Geschoss
+TREPPE|Stufen im Haus
+OFEN|Er heizt die Stube
+HERD|Kochstelle
+STUBE|Altes Wort für Wohnzimmer
+KAMMER|Kleiner Raum
+BETT|Schlafmöbel
+TISCH|Möbel mit vier Beinen
+STUHL|Sitzmöbel
+SOFA|Polstermöbel
+SCHRANK|Möbel für Kleider
+LAMPE|Sie gibt Licht
+KERZE|Wachslicht
+UHR|Zeitmesser
+TELLER|Geschirr zum Essen
+TASSE|Trinkgefäß mit Henkel
+GLAS|Durchsichtiges Trinkgefäß
+KANNE|Gefäß für Kaffee
+TOPF|Kochgefäß
+PFANNE|Darin brät man
+MESSER|Besteck zum Schneiden
+GABEL|Besteck mit Zinken
+EIMER|Gefäß mit Henkel
+BESEN|Kehrgerät
+HAMMER|Werkzeug für Nägel
+NAGEL|Stift aus Eisen
+ZANGE|Greifwerkzeug
+FEILE|Werkzeug zum Glätten
+BEIL|Kleine Axt
+AXT|Werkzeug des Holzfällers
+SPATEN|Gerät zum Umgraben
+HARKE|Rechen
+SENSE|Gerät zum Mähen
+PFLUG|Gerät des Bauern auf dem Acker
+LEITER|Zum Hinaufsteigen
+SEIL|Starker Strick
+HEMD|Kleidungsstück unter der Jacke
+HOSE|Beinkleid
+JACKE|Kurzer Mantel
+MANTEL|Er wärmt im Winter
+HUT|Kopfbedeckung
+SCHAL|Er wärmt den Hals
+SCHUH|Fußbekleidung
+STIEFEL|Hoher Schuh
+WOLLE|Garn vom Schaf
+SEIDE|Feiner Stoff
+NADEL|Werkzeug zum Nähen
+FADEN|Er kommt durch das Nadelöhr
+KNOPF|Verschluss am Hemd
+VATER|Papa
+MUTTER|Mama
+SOHN|Männliches Kind
+TOCHTER|Weibliches Kind
+OPA|Großvater
+OMA|Großmutter
+ENKEL|Kind des Kindes
+ONKEL|Bruder der Eltern
+TANTE|Schwester der Eltern
+BRUDER|Männliches Geschwister
+NEFFE|Sohn der Geschwister
+NICHTE|Tochter der Geschwister
+BRAUT|Frau am Hochzeitstag
+KOPF|Oberster Körperteil
+NASE|Riechorgan
+OHR|Hörorgan
+AUGE|Sehorgan
+ZAHN|Der Zahnarzt bohrt daran
+HALS|Er trägt den Kopf
+ARM|Körperteil mit Ellenbogen
+HAND|Sie hat fünf Finger
+KNIE|Gelenk im Bein
+HERZ|Es schlägt in der Brust
+BART|Haare am Kinn
+STIRN|Teil des Gesichts über den Augen
+MONTAG|Erster Tag der Woche
+FREITAG|Tag vor dem Samstag
+SONNTAG|Ruhetag
+JANUAR|Erster Monat des Jahres
+MAI|Wonnemonat
+JUNI|Sechster Monat
+JULI|Siebter Monat
+AUGUST|Achter Monat
+WINTER|Kalte Jahreszeit
+SOMMER|Warme Jahreszeit
+HERBST|Jahreszeit der Ernte
+ABEND|Ende des Tages
+NACHT|Dunkle Tageszeit
+JAHR|Zwölf Monate
+WOCHE|Sieben Tage
+STUNDE|Sechzig Minuten
+SONNE|Sie scheint am Tag
+MOND|Er scheint in der Nacht
+STERN|Er funkelt am Nachthimmel
+WOLKE|Sie zieht am Himmel
+REGEN|Wasser vom Himmel
+SCHNEE|Weiße Pracht im Winter
+EIS|Gefrorenes Wasser
+WIND|Bewegte Luft
+STURM|Sehr starker Wind
+NEBEL|Dichter Dunst
+BLITZ|Er zuckt beim Gewitter
+DONNER|Er grollt nach dem Blitz
+TAU|Tropfen am Morgen auf der Wiese
+HAGEL|Eiskörner vom Himmel
+SKAT|Kartenspiel zu dritt
+ASS|Höchste Spielkarte
+BUBE|Höchster Trumpf beim Skat
+SCHACH|Königliches Spiel
+KEGEL|Neun davon stehen auf der Bahn
+BALL|Rundes Spielgerät
+LIED|Man singt es
+CHOR|Gruppe von Sängern
+GEIGE|Violine
+ORGEL|Instrument in der Kirche
+TROMMEL|Schlaginstrument
+HARFE|Zupfinstrument der Engel
+OPER|Bühnenwerk mit Gesang
+BUCH|Man liest darin
+BRIEF|Post im Umschlag
+ZEITUNG|Tägliche Lektüre
+KIRCHE|Gotteshaus
+GLOCKE|Sie läutet im Kirchturm
+PFARRER|Er predigt am Sonntag
+ALTAR|Tisch in der Kirche
+BIBEL|Heilige Schrift
+ENGEL|Himmelsbote
+PAPST|Oberhaupt der katholischen Kirche
+AMEN|Schlusswort im Gebet
+SCHULE|Dort lernen die Kinder
+LEHRER|Er unterrichtet die Kinder
+TAFEL|Darauf schreibt der Lehrer
+KREIDE|Damit schreibt man an die Tafel
+BAUER|Landwirt
+MAURER|Er baut Wände aus Stein
+MALER|Er streicht die Wand
+SCHMIED|Er formt das heiße Eisen
+ARZT|Doktor
+KOCH|Er arbeitet in der Küche
+WIRT|Er zapft das Bier
+ZUG|Er fährt auf Schienen
+AUTO|Kraftwagen
+RAD|Rundes Teil am Wagen
+GELD|Zahlungsmittel
+MARK|Deutsche Währung vor dem Euro
+PFENNIG|Kleine Münze von früher
+GOLD|Edles gelbes Metall
+SILBER|Edles weißes Metall
+EISEN|Metall, das rostet
+KOHLE|Schwarzer Brennstoff
+HOLZ|Material vom Baum
+STEIN|Harter Brocken
+SAND|Feine Körner am Strand
+ROT|Farbe der Liebe
+BLAU|Farbe des Himmels
+GELB|Farbe der Zitrone
+ALT|Gegenteil von jung
+NEU|Gegenteil von alt
+KALT|Gegenteil von warm
+WARM|Gegenteil von kalt
+DREI|Zahl nach zwei
+ACHT|Zahl nach sieben
+ZEHN|Zahl nach neun
+ELF|Zahl der Spieler einer Fußballmannschaft
+GOETHE|Dichter des Faust
+SCHILLER|Dichter der Glocke
+GRIMM|Brüder, die Märchen sammelten
+MOZART|Komponist aus Salzburg
+HEINE|Dichter der Loreley
+LUTHER|Reformator aus Wittenberg
+ADENAUER|Erster Bundeskanzler
+EVA|Frau von Adam
+ADAM|Erster Mensch der Bibel
+NOAH|Erbauer der Arche
+ARCHE|Schiff von Noah
+EHE|Bund fürs Leben
+LIEBE|Starke Zuneigung
+FRIEDEN|Gegenteil von Krieg
+HEIMAT|Wo man zu Hause ist
+DORF|Kleiner Ort auf dem Land
+STADT|Großer Ort
+MARKT|Dort verkaufen die Händler
+GARTEN|Land hinter dem Haus
+ZAUN|Grenze um den Garten
+HOF|Platz hinter dem Haus
+STALL|Haus für das Vieh
+SCHEUNE|Lager für Heu und Stroh
+URLAUB|Freie Tage
+REISE|Fahrt in die Ferne
+KOFFER|Gepäck für die Reise
+DURST|Verlangen zu trinken
+HUNGER|Verlangen zu essen
+SCHLAF|Ruhe in der Nacht
+TRAUM|Bilder im Schlaf`.split('\n').map(z => z.split('|'));
+
+const B = 13, HH = 11, ZIEL = 14;
+let R;                    // {liste:[{t,h,r,c,d}], ein:{}}
+let zellen = {}, cur = { p: -1, d: 'w' }, falsch = new Set(), hinweis = null;
+
+/* ---------- Rätsel erzeugen ---------- */
+function versuch(ws) {
+  const g = new Array(B * HH).fill(''), hw = new Array(B * HH).fill(false), sw = new Array(B * HH).fill(false);
+  const liste = []; let kreuz = 0;
+  const setze = (w, r, c, d) => {
+    for (let i = 0; i < w[0].length; i++) {
+      const p = (r + (d === 's' ? i : 0)) * B + c + (d === 'w' ? i : 0);
+      g[p] = w[0][i]; if (d === 'w') hw[p] = true; else sw[p] = true;
+    }
+    liste.push({ t: w[0], h: w[1], r, c, d });
+  };
+  const passt = (t, r, c, d) => {
+    const dr = d === 's' ? 1 : 0, dc = d === 'w' ? 1 : 0, n = t.length;
+    if (r < 0 || c < 0 || r + dr * (n - 1) >= HH || c + dc * (n - 1) >= B) return 0;
+    const vr = r - dr, vc = c - dc;
+    if (vr >= 0 && vc >= 0 && g[vr * B + vc]) return 0;
+    const nr = r + dr * n, nc = c + dc * n;
+    if (nr < HH && nc < B && g[nr * B + nc]) return 0;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const rr = r + dr * i, cc = c + dc * i, p = rr * B + cc;
+      if (g[p]) {
+        if (g[p] !== t[i]) return 0;
+        if (d === 'w' ? hw[p] : sw[p]) return 0;
+        k++;
+      } else if (d === 'w') {
+        if (rr > 0 && g[p - B]) return 0;
+        if (rr < HH - 1 && g[p + B]) return 0;
+      } else {
+        if (cc > 0 && g[p - 1]) return 0;
+        if (cc < B - 1 && g[p + 1]) return 0;
+      }
+    }
+    return k;
+  };
+  const ei = ws.findIndex(w => w[0].length >= 6);
+  const erst = ws.splice(ei < 0 ? 0 : ei, 1)[0];
+  setze(erst, Math.floor(HH / 2), Math.floor((B - erst[0].length) / 2), 'w');
+  for (const w of ws) {
+    if (liste.length >= ZIEL) break;
+    const t = w[0]; let kand = [], max = 0;
+    for (let i = 0; i < t.length; i++) for (let p = 0; p < g.length; p++) {
+      if (g[p] !== t[i]) continue;
+      const r = Math.floor(p / B), c = p % B;
+      let k = 0, e = null;
+      if (hw[p] && !sw[p]) { k = passt(t, r - i, c, 's'); e = [r - i, c, 's']; }
+      else if (sw[p] && !hw[p]) { k = passt(t, r, c - i, 'w'); e = [r, c - i, 'w']; }
+      if (k > max) { max = k; kand = [e]; } else if (k && k === max) kand.push(e);
+    }
+    if (kand.length) {
+      const e = kand[Math.floor(Math.random() * kand.length)];
+      setze(w, e[0], e[1], e[2]); kreuz += max;
+    }
+  }
+  return { liste, punkte: liste.length * 10 + kreuz };
+}
+function erzeuge() {
+  const alt = new Set(Opa.laden('kreuz_alt') || []);
+  let vorrat = WOERTER.filter(w => !alt.has(w[0]));
+  if (vorrat.length < 120) { vorrat = WOERTER.slice(); alt.clear(); }
+  let best = null;
+  for (let v = 0; v < 40; v++) {
+    const r = versuch(Opa.mischen(vorrat.slice()).slice(0, 150));
+    if (!best || r.punkte > best.punkte) best = r;
+  }
+  best.liste.forEach(w => alt.add(w.t));
+  Opa.speichern('kreuz_alt', [...alt].slice(-130));
+  return best.liste;
+}
+
+/* ---------- Aufbau ---------- */
+function wortZellen(i) {
+  const w = R.liste[i];
+  return [...w.t].map((_, j) => (w.r + (w.d === 's' ? j : 0)) * B + w.c + (w.d === 'w' ? j : 0));
+}
+function baue() {
+  zellen = {};
+  R.liste.forEach((w, i) => wortZellen(i).forEach((p, j) => {
+    const z = zellen[p] = zellen[p] || { b: w.t[j], w: -1, s: -1, nr: 0 };
+    z[w.d] = i;
+  }));
+  const start = {};
+  R.liste.forEach(w => { const p = w.r * B + w.c; (start[p] = start[p] || []).push(w); });
+  let n = 0;
+  Object.keys(start).map(Number).sort((a, b) => a - b).forEach(p => { n++; start[p].forEach(w => w.nr = n); zellen[p].nr = n; });
+}
+const geloest = i => wortZellen(i).every(p => R.ein[p] === zellen[p].b);
+const fest = p => { const z = zellen[p]; return (z.w >= 0 && geloest(z.w)) || (z.s >= 0 && geloest(z.s)); };
+const aktWort = () => cur.p >= 0 ? zellen[cur.p][cur.d] : -1;
+const allesFertig = () => R.liste.every((_, i) => geloest(i));
+function waehleWort(i) {
+  const zs = wortZellen(i);
+  cur.d = R.liste[i].d;
+  cur.p = zs.find(p => !R.ein[p]) ?? zs[0];
+}
+function sichern() { Opa.speichern('kreuzwort', R); }
+
+/* ---------- Anzeige ---------- */
+function zeichne() {
+  const ps = Object.keys(zellen).map(Number);
+  const rs = ps.map(p => Math.floor(p / B)), cs = ps.map(p => p % B);
+  const r0 = Math.min(...rs), r1 = Math.max(...rs), c0 = Math.min(...cs), c1 = Math.max(...cs);
+  const links = document.getElementById('links'), git = document.getElementById('gitter');
+  const g = Math.max(30, Math.min(62, (links.clientWidth - 10) / (c1 - c0 + 1), (links.clientHeight - 10) / (r1 - r0 + 1)));
+  git.style.setProperty('--g', Math.floor(g) + 'px');
+  git.style.gridTemplateColumns = `repeat(${c1 - c0 + 1}, ${Math.floor(g)}px)`;
+  const akt = aktWort(), imWort = akt >= 0 ? wortZellen(akt) : [];
+  git.innerHTML = '';
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const p = r * B + c, z = zellen[p], e = document.createElement('div');
+    if (!z) { e.className = 'leer'; git.appendChild(e); continue; }
+    e.className = 'zelle' + (fest(p) ? ' richtig' : '') + (falsch.has(p) ? ' falsch' : '') + (imWort.includes(p) ? ' imwort' : '') + (p === cur.p ? ' cursor' : '');
+    e.innerHTML = (z.nr ? `<small>${z.nr}</small>` : '') + (R.ein[p] || '');
+    e.onclick = () => klickZelle(p);
+    git.appendChild(e);
+  }
+  const fr = document.getElementById('fragen');
+  fr.innerHTML = '';
+  for (const [d, titel] of [['w', 'Waagerecht'], ['s', 'Senkrecht']]) {
+    const sp = document.createElement('div');
+    sp.innerHTML = `<h2>${titel}</h2>`;
+    R.liste.map((w, i) => [w, i]).filter(x => x[0].d === d).sort((a, b) => a[0].nr - b[0].nr).forEach(([w, i]) => {
+      const e = document.createElement('div');
+      e.className = 'frage' + (i === akt ? ' aktiv' : '') + (geloest(i) ? ' fertig' : '');
+      e.innerHTML = `<b>${w.nr}</b> ${w.h} (${w.t.length})${geloest(i) ? ' ✓' : ''}`;
+      e.onclick = () => { waehleWort(i); hinweis = null; zeichne(); };
+      sp.appendChild(e);
+    });
+    fr.appendChild(sp);
+  }
+  const aktiv = fr.querySelector('.aktiv');
+  if (aktiv) aktiv.scrollIntoView({ block: 'nearest' });
+
+  if (allesFertig()) Opa.status('Geschafft! Das Rätsel ist gelöst. Klicke auf „Neues Rätsel“.', 'gut');
+  else if (hinweis) Opa.status(hinweis[0], hinweis[1]);
+  else if (akt >= 0) {
+    const w = R.liste[akt];
+    Opa.status(`${w.nr} ${w.d === 'w' ? 'waagerecht' : 'senkrecht'}: ${w.h} (${w.t.length} Buchstaben)`);
+  } else Opa.status('Klicke auf ein Kästchen und tippe die Buchstaben auf der Tastatur.');
+}
+function klickZelle(p) {
+  const z = zellen[p];
+  hinweis = null;
+  if (p === cur.p && z.w >= 0 && z.s >= 0) cur.d = cur.d === 'w' ? 's' : 'w';
+  else { cur.p = p; if (z[cur.d] < 0) cur.d = cur.d === 'w' ? 's' : 'w'; }
+  zeichne();
+}
+function vor(schritt) {
+  const zs = wortZellen(aktWort()), j = zs.indexOf(cur.p) + schritt;
+  if (j >= 0 && j < zs.length) cur.p = zs[j];
+}
+function nachEingabe(warOffen) {
+  sichern();
+  const akt = aktWort();
+  if (warOffen && akt >= 0 && geloest(akt) && !allesFertig()) hinweis = ['Richtig! Klicke auf das nächste Wort.', 'gut'];
+  zeichne();
+}
+
+document.addEventListener('keydown', e => {
+  if (Opa.dialogOffen() || e.ctrlKey || e.metaKey || e.altKey || cur.p < 0) return;
+  const k = e.key, akt = aktWort(), warOffen = akt >= 0 && !geloest(akt);
+  if (/^[a-zA-Z]$/.test(k)) {
+    e.preventDefault(); hinweis = null;
+    if (!fest(cur.p)) { R.ein[cur.p] = k.toUpperCase(); falsch.delete(cur.p); }
+    if (!geloest(akt)) vor(1);
+    nachEingabe(warOffen);
+  } else if (/^[äöüßÄÖÜ]$/.test(k)) {
+    e.preventDefault();
+    hinweis = ['In diesem Rätsel kommen keine Umlaute (Ä, Ö, Ü) und kein ß vor.', 'schlecht'];
+    zeichne();
+  } else if (k === 'Backspace' || k === 'Delete') {
+    e.preventDefault(); hinweis = null;
+    if (k === 'Backspace' && !R.ein[cur.p]) vor(-1);
+    if (!fest(cur.p)) { delete R.ein[cur.p]; falsch.delete(cur.p); }
+    nachEingabe(false);
+  } else if (k.startsWith('Arrow')) {
+    e.preventDefault(); hinweis = null;
+    const [dr, dc] = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+    const r = Math.floor(cur.p / B) + dr, c = cur.p % B + dc, d = dr ? 's' : 'w';
+    if (r >= 0 && r < HH && c >= 0 && c < B && zellen[r * B + c]) cur.p = r * B + c;
+    cur.d = zellen[cur.p][d] >= 0 ? d : (d === 'w' ? 's' : 'w');
+    zeichne();
+  } else if (k === 'Enter' || k === 'Tab') {
+    e.preventDefault(); hinweis = null;
+    const n = R.liste.length;
+    for (let j = 1; j <= n; j++) { const i = (akt + j) % n; if (!geloest(i)) { waehleWort(i); break; } }
+    zeichne();
+  }
+});
+
+document.getElementById('pruefen').onclick = () => {
+  falsch = new Set(Object.keys(R.ein).map(Number).filter(p => zellen[p] && R.ein[p] !== zellen[p].b));
+  const n = falsch.size;
+  hinweis = n ? [(n === 1 ? 'Ein Buchstabe stimmt' : n + ' Buchstaben stimmen') + ' nicht – rot markiert.', 'schlecht'] : ['Bis hierher ist alles richtig.', 'gut'];
+  zeichne();
+};
+document.getElementById('buchstabe').onclick = () => {
+  if (cur.p < 0) { hinweis = ['Klicke zuerst auf ein Kästchen.', 'schlecht']; return zeichne(); }
+  const akt = aktWort(), warOffen = !geloest(akt);
+  hinweis = null;
+  R.ein[cur.p] = zellen[cur.p].b; falsch.delete(cur.p);
+  if (!geloest(akt)) { const zs = wortZellen(akt); cur.p = zs.find(p => R.ein[p] !== zellen[p].b) ?? cur.p; }
+  nachEingabe(warOffen);
+};
+document.getElementById('wort').onclick = () => {
+  if (cur.p < 0) { hinweis = ['Klicke zuerst auf ein Kästchen.', 'schlecht']; return zeichne(); }
+  hinweis = null;
+  wortZellen(aktWort()).forEach(p => { R.ein[p] = zellen[p].b; falsch.delete(p); });
+  nachEingabe(false);
+};
+document.getElementById('neu').onclick = async () => {
+  if (!allesFertig()) {
+    const ok = await Opa.dialog('Neues Rätsel', 'Soll ein neues Rätsel beginnen? Das jetzige geht dabei verloren.', [
+      { t: 'Ja, neues Rätsel', w: true, haupt: true }, { t: 'Nein, weiterrätseln', w: null }]);
+    if (!ok) return;
+  }
+  neuesRaetsel();
+};
+function neuesRaetsel() {
+  R = { liste: erzeuge(), ein: {} };
+  falsch = new Set(); hinweis = null;
+  baue();
+  waehleWort(R.liste.findIndex(w => w.nr === 1));
+  sichern(); zeichne();
+}
+window.addEventListener('resize', zeichne);
+
+const alt = Opa.laden('kreuzwort');
+if (alt && alt.liste && alt.liste.length) {
+  R = alt; R.ein = R.ein || {};
+  baue();
+  const i = R.liste.findIndex((_, j) => !geloest(j));
+  if (i >= 0) waehleWort(i);
+  zeichne();
+} else neuesRaetsel();
+</script>
+</body>
+</html>

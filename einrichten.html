@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="dateien/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Einrichten</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="dateien/gemeinsam.css">
+<style>
+main { align-items: stretch; gap: 22px; padding: 18px; }
+section { flex: 1; max-width: 620px; background: #fff; border: 3px solid #b9ad8e; border-radius: 16px; padding: 18px 24px; display: flex; flex-direction: column; gap: 12px; }
+section h2 { margin: 0; font-size: 32px; }
+section p { margin: 0; font-size: 24px; line-height: 1.4; }
+section .knopf { min-height: 72px; font-size: 28px; }
+.klein { font-size: 21px !important; color: #444; }
+#fortschritt { font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="Spiele.html">◀ Zur Übersicht</a>
+  <h1>Einrichten</h1>
+  <div class="rechts" style="width:200px"></div>
+</header>
+<div id="status" class="status">Diese Seite ist nur für die Einrichtung gedacht.</div>
+<main>
+  <section>
+    <h2>1. Als Programm installieren</h2>
+    <p>Danach gibt es ein eigenes Fenster und ein eigenes Symbol. Das Programm läuft dann auch ohne Internet.</p>
+    <button class="knopf haupt" id="install" disabled>Als Programm installieren</button>
+    <p class="klein" id="installinfo">Bleibt der Knopf grau: in Chrome rechts in der Adresszeile auf das Installieren-Symbol klicken, oder über das Menü mit den drei Punkten.</p>
+  </section>
+  <section>
+    <h2>2. Inhalte vom USB-Stick laden</h2>
+    <p>Den Ordner auswählen, in dem die Datei „Spiele.html“ liegt. Fotos, Geburtstage und Begrüßung werden nur auf diesem Gerät gespeichert.</p>
+    <button class="knopf haupt" id="waehlen">Ordner auswählen</button>
+    <input type="file" id="ordner" webkitdirectory multiple hidden>
+    <p id="fortschritt"></p>
+    <p class="klein">Für neue Bilder oder Geburtstage diesen Schritt einfach wiederholen. Internet ist dafür nicht nötig.</p>
+  </section>
+</main>
+<script src="dateien/gemeinsam.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+/* ---------- 1. Installieren ---------- */
+let angebot = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); angebot = e; $('install').disabled = false; });
+window.addEventListener('appinstalled', () => { $('install').disabled = true; $('installinfo').textContent = 'Installiert. Das Programm steht jetzt im Programmstarter.'; });
+if (matchMedia('(display-mode: standalone)').matches) $('installinfo').textContent = 'Läuft bereits als eigenes Programm.';
+if (!location.protocol.startsWith('http')) $('installinfo').textContent = 'Das geht nur über die Internetadresse, nicht aus einer Datei heraus.';
+$('install').onclick = async () => { if (angebot) { angebot.prompt(); await angebot.userChoice; angebot = null; $('install').disabled = true; } };
+
+/* ---------- 2. Inhalte einspielen ---------- */
+const TYP = {
+  html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8',
+  mjs: 'text/javascript; charset=utf-8', txt: 'text/javascript; charset=utf-8', json: 'application/json',
+  webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg',
+  jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp'
+};
+const norm = pfad => pfad.split('/').map(s => {
+  try { return encodeURIComponent(decodeURIComponent(s)); } catch (e) { return encodeURIComponent(s); }
+}).join('/');
+const basis = new URL('.', location.href);
+const weglassen = p => p.split('/').some(t => t.startsWith('.')) || p.startsWith('dateien/werkzeug/') || p.endsWith('.command') || p === 'sw.js';
+
+// dateien: [{pfad: 'dateien/dame.html', datei: Blob}]
+async function einspielen(dateien, melde) {
+  dateien = dateien.filter(d => d.pfad && !weglassen(d.pfad));
+  const pfade = new Set(dateien.map(d => d.pfad));
+  if (!pfade.has('Spiele.html') || !pfade.has('dateien/gemeinsam.js'))
+    throw new Error('Das ist nicht der richtige Ordner. Bitte den Ordner wählen, in dem „Spiele.html“ liegt.');
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+  await caches.delete('opa-inhalt-neu');
+  const c = await caches.open('opa-inhalt-neu');
+  let n = 0;
+  for (const d of dateien) {
+    const endung = d.pfad.split('.').pop().toLowerCase();
+    const kopf = { 'Content-Type': TYP[endung] || 'application/octet-stream' };
+    // Umlaute im Dateinamen gibt es in zwei Schreibweisen – beide ablegen
+    for (const p of new Set([d.pfad, d.pfad.normalize('NFC'), d.pfad.normalize('NFD')]))
+      await c.put(basis.origin + norm(basis.pathname + p), new Response(d.datei, { headers: kopf }));
+    melde(++n, dateien.length);
+  }
+  // erst wenn alles da ist, den alten Stand ersetzen
+  await caches.delete('opa-inhalt');
+  const ziel = await caches.open('opa-inhalt');
+  for (const anfrage of await c.keys()) await ziel.put(anfrage, await c.match(anfrage));
+  await caches.delete('opa-inhalt-neu');
+  return n;
+}
+$('waehlen').onclick = () => $('ordner').click();
+$('ordner').onchange = async () => {
+  const dateien = [...$('ordner').files].map(f => ({ pfad: f.webkitRelativePath.split('/').slice(1).join('/'), datei: f }));
+  $('ordner').value = '';
+  if (!dateien.length) return;
+  $('waehlen').disabled = true;
+  try {
+    const n = await einspielen(dateien, (i, alle) => { $('fortschritt').textContent = 'Datei ' + i + ' von ' + alle + ' …'; });
+    $('fortschritt').textContent = 'Fertig: ' + n + ' Dateien geladen.';
+    Opa.status('Alles geladen. Jetzt oben links auf „Zur Übersicht“ klicken.', 'gut');
+  } catch (e) {
+    $('fortschritt').textContent = '';
+    Opa.status(e.message, 'schlecht');
+  }
+  $('waehlen').disabled = false;
+};
+</script>
+</body>
+</html>

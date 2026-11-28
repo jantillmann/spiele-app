@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Geburtstage</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+main { align-items: stretch; padding: 14px 18px; }
+#liste { flex: 1; max-width: 1400px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 14px; }
+.geb {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 10px; min-height: 120px;
+  background: #fff; border: 4px solid #1f3a5f; border-radius: 18px; text-align: center;
+}
+.geb .name { font-size: 38px; font-weight: 800; line-height: 1.15; }
+.geb .datum { font-size: 26px; }
+.geb .wann { font-size: 25px; font-weight: 700; color: #1f3a5f; }
+.geb.bald { background: #fff3c4; border-color: #b8860b; }
+.geb.bald .wann { color: #7a5200; }
+.geb.heute { background: #c9efc5; border-color: #2e7d32; }
+.geb.heute .wann { color: #14451a; font-size: 30px; }
+#leer { grid-column: 1 / -1; grid-row: 1 / -1; align-self: center; text-align: center; font-size: 30px; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Geburtstage</h1>
+  <div class="rechts">
+    <button class="knopf" id="vor">◀ Frühere</button>
+    <button class="knopf" id="nach">Spätere ▶</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main><div id="liste"></div></main>
+<script src="gemeinsam.js"></script>
+<script src="../Geburtstage.txt"></script>
+<script>
+const alle = Opa.geburtstage(), JE = 12;
+let seite = 0;
+
+function wann(g) {
+  const alter = g.alter ? ' – wird ' + g.alter : '';
+  if (g.tage === 0) return 'Heute!' + alter;
+  if (g.tage === 1) return 'Morgen' + alter;
+  if (g.tage < 14) return 'in ' + g.tage + ' Tagen' + alter;
+  if (g.tage < 60) return 'in ' + Math.round(g.tage / 7) + ' Wochen' + alter;
+  return 'in ' + Math.round(g.tage / 30.4) + ' Monaten' + alter;
+}
+function zeichne() {
+  const l = document.getElementById('liste');
+  l.innerHTML = '';
+  const seiten = Math.max(1, Math.ceil(alle.length / JE));
+  document.getElementById('vor').hidden = document.getElementById('nach').hidden = seiten < 2;
+  document.getElementById('vor').disabled = seite === 0;
+  document.getElementById('nach').disabled = seite >= seiten - 1;
+  if (!alle.length) {
+    l.innerHTML = '<div id="leer">Hier stehen noch keine Geburtstage.</div>';
+    return Opa.status('Noch keine Geburtstage eingetragen.');
+  }
+  alle.slice(seite * JE, seite * JE + JE).forEach(g => {
+    const e = document.createElement('div');
+    e.className = 'geb' + (g.tage === 0 ? ' heute' : g.tage <= 7 ? ' bald' : '');
+    for (const [kl, text] of [['name', g.name], ['datum', Opa.TAGE[g.datum.getDay()] + ', ' + g.tag + '. ' + Opa.MONATE[g.monat - 1]], ['wann', wann(g)]]) {
+      const d = document.createElement('div');
+      d.className = kl; d.textContent = text;
+      e.appendChild(d);
+    }
+    l.appendChild(e);
+  });
+  const heute = alle.filter(g => g.tage === 0).map(g => g.name);
+  if (heute.length) Opa.status('Heute ' + (heute.length > 1 ? 'haben ' : 'hat ') + heute.join(' und ') + ' Geburtstag!', 'gut');
+  else Opa.status('Der nächste Geburtstag steht oben links' + (seiten > 1 ? ' – Seite ' + (seite + 1) + ' von ' + seiten : '') + '.');
+}
+document.getElementById('vor').onclick = () => { seite--; zeichne(); };
+document.getElementById('nach').onclick = () => { seite++; zeichne(); };
+zeichne();
+</script>
+</body>
+</html>

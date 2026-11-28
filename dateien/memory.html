@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Memory</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+#feld { display: grid; gap: 10px; }
+.karte {
+  width: var(--kb); height: var(--kh);
+  border: 4px solid #1b1b1b; border-radius: 14px;
+  font: inherit; cursor: pointer; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #2f66b5 repeating-linear-gradient(45deg, transparent 0 12px, rgba(255,255,255,.14) 12px 24px);
+  color: #fff; font-size: calc(var(--kh) * .45); font-weight: 700;
+}
+.karte:hover { border-color: #ff9800; }
+.karte.offen { background: #fff; color: #1b1b1b; cursor: default; }
+.karte.offen:hover { border-color: #1b1b1b; }
+.karte.gefunden { background: #d7f2d3; border-color: #2e7d32; }
+.karte .bild { font-size: calc(var(--kh) * .44); line-height: 1.1; }
+.karte .name { font-size: max(19px, calc(var(--kh) * .15)); font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Memory</h1>
+  <div class="rechts">
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div id="feld"></div>
+  <div class="info"><b>Versuche</b><span class="gross" id="versuche">0</span><b>Paare</b><span class="gross" id="paare">0</span></div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+const BILDER = [
+  ['🍎', 'Apfel'], ['🐶', 'Hund'], ['🐱', 'Katze'], ['🌻', 'Blume'], ['🚗', 'Auto'],
+  ['🏠', 'Haus'], ['⭐', 'Stern'], ['🐟', 'Fisch'], ['🌳', 'Baum'], ['☀️', 'Sonne'],
+  ['🍒', 'Kirschen'], ['⚽', 'Ball'], ['🔔', 'Glocke'], ['🎩', 'Hut'], ['🐦', 'Vogel'],
+  ['🚲', 'Fahrrad'], ['⛵', 'Boot'], ['🍄', 'Pilz'], ['🐴', 'Pferd'], ['⏰', 'Wecker']
+];
+const GROESSEN = { klein: [4, 3], mittel: [5, 4], gross: [6, 5] };
+let M; // {groesse, karten:[{b, offen, gefunden}], versuche}
+let offen = [];
+
+function neuesSpiel(groesse) {
+  const [sp, ze] = GROESSEN[groesse];
+  const n = sp * ze / 2;
+  const wahl = Opa.mischen(BILDER.map((_, i) => i)).slice(0, n);
+  const karten = Opa.mischen(wahl.concat(wahl)).map(b => ({ b, offen: false, gefunden: false }));
+  M = { groesse, karten, versuche: 0 };
+  offen = [];
+  Opa.status('Klicke auf eine Karte, um sie umzudrehen.');
+  sichern(); zeichne();
+}
+function sichern() { Opa.speichern('memory', M); }
+function masse() {
+  const [sp, ze] = GROESSEN[M.groesse];
+  const m = document.querySelector('main');
+  const bw = (m.clientWidth - 20 - 266 - 24) / sp - 10;
+  const bh = (m.clientHeight - 20) / ze - 10;
+  const kh = Math.max(70, Math.min(bh, bw * 1.15, 190));
+  const kb = Math.min(bw, kh * 1.05);
+  const f = document.getElementById('feld');
+  f.style.setProperty('--kb', kb + 'px');
+  f.style.setProperty('--kh', kh + 'px');
+  f.style.gridTemplateColumns = `repeat(${sp}, auto)`;
+}
+function zeichne() {
+  masse();
+  const f = document.getElementById('feld');
+  f.innerHTML = '';
+  M.karten.forEach((k, i) => {
+    const e = document.createElement('button');
+    const sichtbar = k.offen || k.gefunden;
+    e.className = 'karte' + (sichtbar ? ' offen' : '') + (k.gefunden ? ' gefunden' : '');
+    if (sichtbar) e.innerHTML = `<span class="bild">${BILDER[k.b][0]}</span><span class="name">${BILDER[k.b][1]}</span>`;
+    else e.textContent = '?';
+    e.onclick = () => klick(i);
+    f.appendChild(e);
+  });
+  document.getElementById('versuche').textContent = M.versuche;
+  const gef = M.karten.filter(k => k.gefunden).length / 2;
+  document.getElementById('paare').textContent = gef + ' von ' + M.karten.length / 2;
+}
+function klick(i) {
+  const k = M.karten[i];
+  if (k.gefunden || k.offen) return;
+  if (offen.length === 2) { offen.forEach(j => M.karten[j].offen = false); offen = []; }
+  k.offen = true; offen.push(i);
+  if (offen.length === 2) {
+    M.versuche++;
+    const [a, c] = offen.map(j => M.karten[j]);
+    if (a.b === c.b) {
+      a.gefunden = c.gefunden = true; a.offen = c.offen = false; offen = [];
+      if (M.karten.every(x => x.gefunden)) Opa.status('Geschafft! Alle Paare gefunden – mit ' + M.versuche + ' Versuchen.', 'gut');
+      else Opa.status('Ein Paar! Gut gemacht. Weiter mit der nächsten Karte.', 'gut');
+    } else Opa.status('Leider kein Paar. Präge dir die Karten ein und klicke dann auf die nächste.');
+  } else Opa.status('Und jetzt eine zweite Karte.');
+  sichern(); zeichne();
+}
+document.getElementById('neu').onclick = async () => {
+  const g = await Opa.dialog('Neues Spiel', 'Wie viele Karten sollen es sein?', [
+    { t: '12 Karten', w: 'klein', haupt: M.groesse === 'klein' },
+    { t: '20 Karten', w: 'mittel', haupt: M.groesse === 'mittel' },
+    { t: '30 Karten', w: 'gross', haupt: M.groesse === 'gross' },
+    { t: 'Abbrechen', w: null }
+  ]);
+  if (g) neuesSpiel(g);
+};
+window.addEventListener('resize', zeichne);
+const alt = Opa.laden('memory');
+if (alt && alt.karten && GROESSEN[alt.groesse]) {
+  M = alt;
+  M.karten.forEach(k => k.offen = false);
+  Opa.status(M.karten.every(x => x.gefunden) ? 'Alle Paare gefunden. Klicke auf „Neues Spiel“.' : 'Klicke auf eine Karte, um sie umzudrehen.');
+  zeichne();
+} else neuesSpiel('klein');
+</script>
+</body>
+</html>
