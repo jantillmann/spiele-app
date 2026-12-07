@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Vier gewinnt</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+:root { --z: max(44px, min(84px, calc((100vh - 264px) / 6))); }
+#brett { display: flex; background: #1d4f9c; padding: 10px; border-radius: 18px; border: 4px solid #0f2f63; }
+.spalte { display: flex; flex-direction: column-reverse; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; }
+.spalte:hover:not(:disabled) { background: #5b93e6; }
+.spalte:disabled { cursor: default; }
+.loch { width: var(--z); height: var(--z); margin: 5px; border-radius: 50%; background: #f2ede1; box-shadow: inset 0 3px 6px rgba(0,0,0,.45); }
+.loch.s1 { background: #d62020; }
+.loch.s2 { background: #f6c800; }
+.loch.letzter { box-shadow: inset 0 0 0 7px rgba(0,0,0,.35); }
+.loch.sieg { box-shadow: inset 0 0 0 8px #fff, 0 0 0 4px #000; }
+.loch.neu { animation: plopp .3s ease-out; }
+@keyframes plopp { from { transform: scale(.2); } to { transform: scale(1); } }
+.punkt { display: inline-block; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #1b1b1b; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Vier gewinnt</h1>
+  <div class="rechts">
+    <button class="knopf" id="zurueck">Zug zurück</button>
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div class="info"><b>Du</b>Rot<br><span class="punkt" style="background:#d62020"></span></div>
+  <div id="brett"></div>
+  <div class="info"><b>Computer</b>Gelb<br><span class="punkt" style="background:#f6c800"></span><br>Stufe: <span id="stufe"></span></div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+const FENSTER = [];
+for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++)
+  for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    const r3 = r + 3 * dr, c3 = c + 3 * dc;
+    if (r3 < 6 && c3 >= 0 && c3 < 7) FENSTER.push([0, 1, 2, 3].map(i => (r + i * dr) * 7 + c + i * dc));
+  }
+const ORD = [3, 2, 4, 1, 5, 0, 6];
+const GEW = [0, 1, 8, 40];
+
+let zuege = [], stufe = 'leicht', b, h, busy = false, neuIdx = -1;
+
+function aufbau() {
+  b = Array(42).fill(0); h = Array(7).fill(0); neuIdx = -1;
+  zuege.forEach((c, i) => { neuIdx = h[c] * 7 + c; b[neuIdx] = i % 2 + 1; h[c]++; });
+}
+function gewinn() {
+  for (const w of FENSTER) {
+    const a = b[w[0]];
+    if (a && a === b[w[1]] && a === b[w[2]] && a === b[w[3]]) return { s: a, z: w };
+  }
+  return null;
+}
+function bewerte(p) {
+  let s = 0;
+  for (const w of FENSTER) {
+    let e = 0, g = 0;
+    for (const i of w) { if (b[i] === p) e++; else if (b[i]) g++; }
+    if (e && g) continue;
+    if (e) s += GEW[e]; else if (g) s -= GEW[g];
+  }
+  return s;
+}
+function suche(p, t, al, be) {
+  let best = -Infinity, gab = false;
+  for (const c of ORD) {
+    if (h[c] >= 6) continue;
+    gab = true;
+    const i = h[c] * 7 + c;
+    b[i] = p; h[c]++;
+    let v;
+    if (gewinn()) v = 100000 + t;
+    else if (t <= 1) v = bewerte(p);
+    else v = -suche(3 - p, t - 1, -be, -al);
+    h[c]--; b[i] = 0;
+    if (v > best) best = v;
+    if (best > al) al = best;
+    if (al >= be) break;
+  }
+  return gab ? best : 0;
+}
+function computerZug() {
+  const t = { leicht: 2, mittel: 4, schwer: 6 }[stufe];
+  const rauschen = { leicht: 30, mittel: 4, schwer: 0 }[stufe];
+  if (stufe === 'leicht' && Math.random() < 0.3) {
+    const frei = ORD.filter(c => h[c] < 6);
+    return frei[Math.floor(Math.random() * frei.length)];
+  }
+  let best = -Infinity, wahl = [];
+  for (const c of ORD) {
+    if (h[c] >= 6) continue;
+    const i = h[c] * 7 + c;
+    b[i] = 2; h[c]++;
+    let v = gewinn() ? 1e6 : -suche(1, t - 1, -Infinity, Infinity);
+    h[c]--; b[i] = 0;
+    v += Math.random() * rauschen;
+    if (v > best) { best = v; wahl = [c]; } else if (v === best) wahl.push(c);
+  }
+  return wahl[Math.floor(Math.random() * wahl.length)];
+}
+
+function zeichne() {
+  const g = gewinn();
+  const ende = g || zuege.length === 42;
+  const dran = zuege.length % 2 + 1;
+  const brett = document.getElementById('brett');
+  brett.innerHTML = '';
+  for (let c = 0; c < 7; c++) {
+    const sp = document.createElement('button');
+    sp.className = 'spalte';
+    sp.disabled = !!ende || busy || dran !== 1 || h[c] >= 6;
+    sp.setAttribute('aria-label', 'Spalte ' + (c + 1));
+    sp.onclick = () => klick(c);
+    for (let r = 0; r < 6; r++) {
+      const i = r * 7 + c;
+      const l = document.createElement('div');
+      l.className = 'loch' + (b[i] ? ' s' + b[i] : '') + (i === neuIdx ? ' neu' : '') +
+        (i === neuIdx && b[i] === 2 && !g ? ' letzter' : '') + (g && g.z.includes(i) ? ' sieg' : '');
+      sp.appendChild(l);
+    }
+    brett.appendChild(sp);
+  }
+  document.getElementById('stufe').textContent = Opa.stufenName[stufe];
+  document.getElementById('zurueck').disabled = busy || zuege.length === 0;
+  if (g) Opa.status(g.s === 1 ? 'Du hast gewonnen! Glückwunsch!' : 'Der Computer hat gewonnen. Gleich noch einmal?', g.s === 1 ? 'gut' : 'schlecht');
+  else if (ende) Opa.status('Unentschieden – das Brett ist voll.');
+  else if (dran === 1) Opa.status('Du bist dran: Klicke auf eine Spalte.');
+  else Opa.status('Der Computer überlegt …');
+}
+function weiter() {
+  aufbau();
+  Opa.speichern('vier', { zuege, stufe });
+  const ende = gewinn() || zuege.length === 42;
+  if (!ende && zuege.length % 2 === 1) {
+    busy = true;
+    zeichne();
+    setTimeout(() => { busy = false; zuege.push(computerZug()); weiter(); }, 700);
+  } else zeichne();
+}
+function klick(c) {
+  if (busy || gewinn() || zuege.length % 2 !== 0 || h[c] >= 6) return;
+  zuege.push(c);
+  weiter();
+}
+document.getElementById('zurueck').onclick = () => {
+  if (busy || !zuege.length) return;
+  zuege.pop();
+  if (zuege.length % 2 === 1) zuege.pop();
+  weiter();
+};
+document.getElementById('neu').onclick = async () => {
+  if (busy) return;
+  const s = await Opa.frageStufe(stufe);
+  if (!s) return;
+  stufe = s; zuege = [];
+  weiter();
+};
+const alt = Opa.laden('vier');
+if (alt && Array.isArray(alt.zuege)) { zuege = alt.zuege; stufe = alt.stufe || 'leicht'; }
+weiter();
+</script>
+</body>
+</html>

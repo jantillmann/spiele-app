@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Würfelspiel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+:root { --b: max(380px, min(calc(100vh - 152px), calc(100vw - 620px))); }
+#brett { width: var(--b); height: var(--b); flex: none; background: #fff; border: 4px solid #1f3a5f; border-radius: 18px; }
+.feld { fill: #fff; stroke: #1b1b1b; stroke-width: .6; }
+.figur { transition: transform .4s ease-in-out; }
+.figur .koerper { stroke: #1b1b1b; stroke-width: .9; }
+.figur .rand, .figur .zuletzt { fill: none; display: none; }
+.figur .rand { stroke: #12a112; stroke-width: 1.5; animation: puls 1s ease-in-out infinite alternate; }
+.figur .zuletzt { stroke: #1b1b1b; stroke-width: .7; stroke-dasharray: 1.6 1.2; }
+.figur.kann { cursor: pointer; }
+.figur.kann .rand { display: block; }
+.figur.letzter:not(.kann) .zuletzt { display: block; }
+@keyframes puls { from { stroke-width: 1; } to { stroke-width: 2; } }
+#vorschau { fill: none; stroke: #12a112; stroke-width: 1.3; stroke-dasharray: 2 1.4; display: none; pointer-events: none; }
+#wuerfel { width: 124px; height: 124px; display: block; margin: 8px auto 12px; cursor: pointer; }
+#wuerfel rect { fill: #fff; stroke: #1b1b1b; stroke-width: 3; }
+#spieler { width: 276px; }
+.fenster.gross .knopf { min-height: 110px; min-width: 250px; font-size: 34px; }
+.fenster.gross .knopf:last-child { min-height: 74px; min-width: 160px; font-size: 27px; flex-basis: 100%; max-width: 240px; margin: 0 auto; }
+#wuerfeln { width: 100%; min-height: 76px; font-size: 30px; }
+.spieler { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 10px; text-align: left; border: 3px solid transparent; }
+.spieler.dran { background: #fff3c4; border-color: #b8860b; }
+.spieler .punkt { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #1b1b1b; }
+.spieler b { font-size: 22px; line-height: 1.15; white-space: nowrap; }
+.spieler span { font-size: 21px; display: block; line-height: 1.2; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Würfelspiel</h1>
+  <div class="rechts">
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div class="info">
+    <b>Würfel</b>
+    <svg id="wuerfel" viewBox="0 0 60 60"></svg>
+    <button class="knopf haupt" id="wuerfeln">Würfeln</button>
+  </div>
+  <svg id="brett" viewBox="0 0 110 110"></svg>
+  <div class="info" id="spieler"></div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+// Die 40 Felder der Laufbahn (Spalte, Zeile) im Uhrzeigersinn
+const BAHN = [[0,4],[1,4],[2,4],[3,4],[4,4],[4,3],[4,2],[4,1],[4,0],[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[7,4],[8,4],[9,4],[10,4],[10,5],
+  [10,6],[9,6],[8,6],[7,6],[6,6],[6,7],[6,8],[6,9],[6,10],[5,10],[4,10],[4,9],[4,8],[4,7],[4,6],[3,6],[2,6],[1,6],[0,6],[0,5]];
+// Die vier Plätze am Brett: Startfeld, Zielfelder, Ecke mit den wartenden Figuren
+const SITZ = [
+  { start: 0,  ziel: [[1,5],[2,5],[3,5],[4,5]], ecke: [[0,0],[1,0],[0,1],[1,1]] },
+  { start: 10, ziel: [[5,1],[5,2],[5,3],[5,4]], ecke: [[9,0],[10,0],[9,1],[10,1]] },
+  { start: 20, ziel: [[9,5],[8,5],[7,5],[6,5]], ecke: [[9,9],[10,9],[9,10],[10,10]] },
+  { start: 30, ziel: [[5,9],[5,8],[5,7],[5,6]], ecke: [[0,9],[1,9],[0,10],[1,10]] }
+];
+const SITZE = { 2: [3, 1], 3: [3, 0, 1], 4: [3, 0, 1, 2] };   // Spieler 0 (du) sitzt unten links
+const FARBE = [
+  { n: 'Rot', f: '#d62020', hell: '#f7b9b9' }, { n: 'Blau', f: '#1d4f9c', hell: '#b9cff0' },
+  { n: 'Grün', f: '#2e7d32', hell: '#bfe3c1' }, { n: 'Gelb', f: '#f6c800', hell: '#fbeaa3' }
+];
+const AUGEN = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const neuEl = (name, attr, eltern) => {
+  const e = document.createElementNS(NS, name);
+  for (const k in attr) e.setAttribute(k, attr[k]);
+  if (eltern) eltern.appendChild(e);
+  return e;
+};
+const mitte = ([c, r]) => [c * 10 + 5, r * 10 + 5];
+
+// Stand: pos[spieler][figur] = -1 (in der Ecke), 0–39 (Felder ab dem eigenen Start), 40–43 (im Ziel)
+let S, figuren = [], timer = 0, rollt = false, bild = 0;
+
+const zuZweit = () => S.menschen === 2;                     // zwei Menschen spielen an einem Gerät
+const mensch = p => p < S.menschen;
+const name = p => p === 0 && !zuZweit() ? 'Du' : FARBE[p].n;
+const hat = p => p === 0 && !zuZweit() ? 'Du hast' : FARBE[p].n + ' hat';
+const feld = (p, r) => (SITZ[S.sitze[p]].start + r) % 40;
+const ort = (p, i, r) => { const s = SITZ[S.sitze[p]]; return r < 0 ? s.ecke[i] : r < 40 ? BAHN[feld(p, r)] : s.ziel[r - 40]; };
+const ohneBahn = p => S.pos[p].every(r => r < 0 || r >= 40);
+
+function neuerStand(n, menschen) {
+  return { menschen: menschen === 2 ? 2 : 1, sitze: SITZE[n], pos: SITZE[n].map(() => [-1, -1, -1, -1]), dran: 0, phase: 'wurf', w: 0, wer: 0, wuerfe: 0, drei: true,
+    sieger: -1, hinweis: '', pause: null, letzter: null };
+}
+// Welche Figuren dürfen mit dem Wurf w ziehen?
+function erlaubt(p, w) {
+  const P = S.pos[p], frei = r => !P.includes(r), aus = [];
+  P.forEach((r, i) => {
+    if (r < 0) { if (w === 6 && frei(0)) aus.push({ i, nach: 0 }); return; }
+    const n = r + w;
+    if (n > 43 || !frei(n)) return;
+    for (let k = Math.max(r + 1, 40); k < n; k++) if (!frei(k)) return;   // im Ziel wird nicht übersprungen
+    aus.push({ i, nach: n });
+  });
+  const raus = aus.filter(z => P[z.i] < 0);
+  if (raus.length) return raus;                       // mit einer 6 muss eine Figur aus der Ecke
+  if (P.includes(-1)) {                               // das Startfeld muss frei gemacht werden
+    const s = aus.filter(z => P[z.i] === 0);
+    if (s.length) return s;
+  }
+  return aus;
+}
+function beginn(p) { S.dran = p; S.phase = 'wurf'; S.wuerfe = 0; S.drei = ohneBahn(p); }
+const naechster = () => (S.dran + 1) % S.sitze.length;
+
+function wuerfle(zahl) {
+  const p = S.dran, w = zahl || 1 + Math.floor(Math.random() * 6);
+  S.w = w; S.wer = p; S.wuerfe++; S.hinweis = '';
+  if (erlaubt(p, w).length) S.phase = 'zug';
+  else if (w === 6 || (S.drei && S.wuerfe < 3)) {     // noch ein Wurf
+    if (w === 6) S.wuerfe = 0;
+    if (mensch(p)) S.hinweis = (zuZweit() ? name(p) + ': ' : '') + (w === 6 ? 'Eine 6, aber damit geht kein Zug. Noch einmal würfeln.'
+      : 'Eine ' + w + '. Damit geht kein Zug. Noch einmal würfeln: Versuch ' + (S.wuerfe + 1) + ' von 3.');
+    else S.pause = { text: name(p) + ' hat eine ' + w + ' gewürfelt und kann nicht ziehen.', ms: 1000 };
+  } else {
+    const n = naechster();
+    S.pause = mensch(p)
+      ? { text: hat(p) + ' eine ' + w + '. Damit geht kein Zug. Jetzt ist ' + name(n) + ' dran.', ms: 2400 }
+      : { text: name(p) + ' hat eine ' + w + ' gewürfelt und kann nicht ziehen.', ms: 1300 };
+    beginn(n);
+  }
+  lauf();
+}
+function ziehe(z) {
+  const p = S.dran, P = S.pos[p];
+  let opfer = -1;
+  P[z.i] = z.nach; S.letzter = [p, z.i]; S.hinweis = '';
+  if (z.nach < 40) {
+    const f = feld(p, z.nach);
+    S.pos.forEach((Q, q) => { if (q !== p) Q.forEach((r, j) => { if (r >= 0 && r < 40 && feld(q, r) === f) { Q[j] = -1; opfer = q; } }); });
+  }
+  if (P.every(r => r >= 40)) { S.sieger = p; return lauf(); }
+  if (opfer >= 0) S.pause = { ms: 2400,
+    text: zuZweit() ? name(p) + ' hat eine Figur von ' + name(opfer) + ' geschlagen. Sie muss zurück in ihre Ecke.'
+      : p === 0 ? 'Du hast eine Figur von ' + name(opfer) + ' geschlagen. Sie muss zurück in ihre Ecke.'
+      : opfer === 0 ? name(p) + ' hat deine Figur geschlagen. Sie muss zurück in deine Ecke.'
+      : name(p) + ' hat eine Figur von ' + name(opfer) + ' geschlagen.',
+    art: zuZweit() ? '' : p === 0 ? 'gut' : opfer === 0 ? 'schlecht' : '' };
+  if (S.w === 6) {
+    beginn(p);
+    if (mensch(p)) S.hinweis = zuZweit() ? name(p) + ' hatte eine 6 und darf noch einmal würfeln.' : 'Du hattest eine 6. Du darfst noch einmal würfeln.';
+  } else beginn(naechster());
+  lauf();
+}
+// Der Computer wählt seinen Zug
+function waehle() {
+  const p = S.dran, P = S.pos[p];
+  const gefahr = r => {   // wie viele fremde Figuren stehen 1 bis 6 Felder hinter diesem Feld?
+    if (r < 0 || r >= 40) return 0;
+    const f = feld(p, r);
+    let n = 0;
+    S.pos.forEach((Q, q) => { if (q !== p) Q.forEach(s => { if (s >= 0 && s < 40) { const d = (f - feld(q, s) + 40) % 40; if (d >= 1 && d <= 6) n++; } }); });
+    return n;
+  };
+  const alle = erlaubt(p, S.w);
+  if (Math.random() < .5) return alle[Math.floor(Math.random() * alle.length)];   // spielt mit Absicht nicht immer den besten Zug
+  let best = -Infinity, wahl = null;
+  for (const z of alle) {
+    const von = P[z.i];
+    let s = z.nach * .6 + Math.random() * 25;
+    if (von < 0) s += 30;
+    if (von === 0) s += 15;
+    if (z.nach >= 40 && von < 40) s += 40;
+    if (z.nach < 40) {
+      const f = feld(p, z.nach);
+      S.pos.forEach((Q, q) => { if (q !== p) Q.forEach(r => { if (r >= 0 && r < 40 && feld(q, r) === f) s += 50 + r; }); });
+    }
+    s += 10 * gefahr(von) - 12 * gefahr(z.nach);
+    if (s > best) { best = s; wahl = z; }
+  }
+  return wahl;
+}
+
+/* ---------- Anzeige ---------- */
+function baueBrett() {
+  const b = $('brett');
+  b.innerHTML = '';
+  neuEl('polygon', { points: BAHN.map(k => mitte(k).join(',')).join(' '), fill: 'none', stroke: '#cfc4a5', 'stroke-width': 2.4 }, b);
+  const farbeVon = sitz => { const p = S.sitze.indexOf(sitz); return p < 0 ? '#e4e0d6' : FARBE[p].hell; };
+  BAHN.forEach((k, n) => {
+    const [x, y] = mitte(k);
+    neuEl('circle', { class: 'feld', cx: x, cy: y, r: 4.3, style: n % 10 === 0 ? 'fill:' + farbeVon(n / 10) : '' }, b);
+  });
+  SITZ.forEach((s, sitz) => {
+    for (const k of s.ziel.concat(s.ecke)) {
+      const [x, y] = mitte(k);
+      neuEl('circle', { class: 'feld', cx: x, cy: y, r: 4.3, style: 'fill:' + farbeVon(sitz) }, b);
+    }
+  });
+  neuEl('circle', { id: 'vorschau', r: 4.9 }, b);
+  figuren = S.pos.map((P, p) => P.map((r, i) => {
+    const g = neuEl('g', { class: 'figur' }, b);
+    neuEl('circle', { r: 5, fill: 'transparent' }, g);
+    neuEl('circle', { class: 'zuletzt', r: 4.6 }, g);
+    neuEl('circle', { class: 'rand', r: 4.7 }, g);
+    neuEl('circle', { class: 'koerper', r: 3.4, fill: FARBE[p].f }, g);
+    neuEl('circle', { r: 1.1, cx: -1.1, cy: -1.1, fill: '#fff', opacity: .65 }, g);
+    return g;
+  }));
+}
+function zeigeWuerfel(w, p) {
+  const s = $('wuerfel');
+  s.innerHTML = '';
+  neuEl('rect', { x: 3, y: 3, width: 54, height: 54, rx: 10, style: 'stroke:' + FARBE[p].f + ';stroke-width:4' }, s);
+  for (const a of AUGEN[w] || []) neuEl('circle', { cx: 15 + (a % 3) * 15, cy: 15 + Math.floor(a / 3) * 15, r: 5.2, fill: '#1b1b1b' }, s);
+}
+function statusText() {
+  const p = S.dran;
+  if (S.sieger >= 0) return !mensch(S.sieger) ? [name(S.sieger) + ' hat gewonnen. Gleich noch einmal?', 'schlecht']
+    : [zuZweit() ? name(S.sieger) + ' hat gewonnen! Glückwunsch!' : 'Du hast gewonnen! Glückwunsch!', 'gut'];
+  if (S.pause) return [S.pause.text, S.pause.art];
+  if (rollt) return [mensch(p) ? 'Der Würfel rollt …' : name(p) + ' würfelt …'];
+  if (!mensch(p)) return [S.phase === 'wurf' ? name(p) + ' ist dran und würfelt …' : name(p) + ' hat eine ' + S.w + ' gewürfelt und zieht.'];
+  if (S.phase === 'wurf') return [S.hinweis || (zuZweit() ? name(p) + ' ist dran: Klicke auf „Würfeln“.' : 'Du bist dran: Klicke auf „Würfeln“.')];
+  const z = erlaubt(p, S.w);
+  return [S.pos[p][z[0].i] < 0 ? hat(p) + ' eine 6! Klicke auf eine Figur in der Ecke. Sie kommt auf das Spielfeld.'
+    : hat(p) + ' eine ' + S.w + '. Klicke auf eine Figur mit grünem Rand.'];
+}
+function zeichne() {
+  const wahl = (mensch(S.dran) && S.phase === 'zug' && S.sieger < 0 && !S.pause && !rollt) ? erlaubt(S.dran, S.w) : [];
+  const vor = $('vorschau');
+  vor.style.display = 'none';
+  S.pos.forEach((P, p) => P.forEach((r, i) => {
+    const g = figuren[p][i], [x, y] = mitte(ort(p, i, r));
+    const z = p === S.dran ? wahl.find(k => k.i === i) : null;
+    g.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    g.setAttribute('class', 'figur' + (z ? ' kann' : '') + (S.letzter && S.letzter[0] === p && S.letzter[1] === i ? ' letzter' : ''));
+    g.onclick = z ? () => ziehe(z) : null;
+    g.onmouseenter = z ? () => { const [vx, vy] = mitte(ort(p, i, z.nach)); vor.setAttribute('cx', vx); vor.setAttribute('cy', vy); vor.style.display = 'block'; } : null;
+    g.onmouseleave = z ? () => { vor.style.display = 'none'; } : null;
+    if (z) g.parentNode.appendChild(g);   // anklickbare Figuren nach oben
+  }));
+  if (!rollt) zeigeWuerfel(S.w, S.wer);
+  $('wuerfeln').disabled = !(mensch(S.dran) && S.phase === 'wurf' && S.sieger < 0 && !S.pause && !rollt);
+  const liste = $('spieler');
+  liste.innerHTML = '<b>Mitspieler</b>';
+  S.pos.forEach((P, p) => {
+    const d = document.createElement('div');
+    d.className = 'spieler' + (S.sieger < 0 && S.dran === p ? ' dran' : '');
+    d.innerHTML = '<div class="punkt" style="background:' + FARBE[p].f + '"></div><div><b>' + (!mensch(p) ? 'Computer' : zuZweit() ? 'Spieler' : 'Du') + ' – ' + FARBE[p].n +
+      '</b><span>Im Ziel: ' + P.filter(r => r >= 40).length + ' von 4</span></div>';
+    liste.appendChild(d);
+  });
+  Opa.status(...statusText());
+}
+// Speichern, anzeigen und – wenn der Computer dran ist – von selbst weitermachen
+function lauf() {
+  Opa.speichern('wuerfel', S);
+  clearTimeout(timer);
+  zeichne();
+  if (S.sieger >= 0) return;
+  if (S.pause) timer = setTimeout(() => { S.pause = null; lauf(); }, S.pause.ms);
+  else if (!mensch(S.dran)) timer = setTimeout(() => S.phase === 'wurf' ? rollen() : ziehe(waehle()), 900);
+}
+function rollen() {
+  if (rollt) return;
+  rollt = true;
+  klackern();
+  zeichne();
+  let n = 0;
+  const p = S.dran;
+  bild = setInterval(() => {
+    zeigeWuerfel(1 + Math.floor(Math.random() * 6), p);
+    if (++n >= 5) { clearInterval(bild); rollt = false; wuerfle(); }
+  }, 90);
+}
+// Würfelgeräusch: ein paar kurze Klacker, im Gerät selbst erzeugt (keine Tondatei nötig)
+let ton = null;
+function klackern() {
+  try {
+    ton = ton || new (window.AudioContext || window.webkitAudioContext)();
+    if (ton.state === 'suspended') ton.resume();
+    const rate = ton.sampleRate, puffer = ton.createBuffer(1, Math.floor(rate * .55), rate), d = puffer.getChannelData(0);
+    for (let k = 0; k < 8; k++) {
+      const ab = Math.floor((k * .06 + Math.random() * .02) * rate), lang = Math.floor(.03 * rate), laut = .45 + Math.random() * .55;
+      for (let i = 0; i < lang && ab + i < d.length; i++) d[ab + i] += (Math.random() * 2 - 1) * laut * Math.exp(-i / (lang / 5));
+    }
+    const quelle = ton.createBufferSource(), filter = ton.createBiquadFilter(), regler = ton.createGain();
+    quelle.buffer = puffer; filter.type = 'bandpass'; filter.frequency.value = 1700; filter.Q.value = .7; regler.gain.value = .7;
+    quelle.connect(filter); filter.connect(regler); regler.connect(ton.destination);
+    quelle.start();
+  } catch (e) {}
+}
+function start(n, menschen) {
+  clearTimeout(timer); clearInterval(bild); rollt = false;
+  S = neuerStand(n, menschen);
+  baueBrett();
+  lauf();
+}
+const klickWuerfel = () => { if (!$('wuerfeln').disabled && !Opa.dialogOffen()) rollen(); };
+$('wuerfeln').onclick = klickWuerfel;
+$('wuerfel').onclick = klickWuerfel;
+// Große Auswahl: erst alleine oder zu zweit, dann die Zahl der Computer
+async function auswahl() {
+  const gross = () => { const f = document.querySelector('.fenster'); if (f) f.classList.add('gross'); };
+  let art = Opa.dialog('Neues Spiel', 'Wie möchtest du spielen?', [
+    { t: 'Alleine spielen', w: 1, haupt: !zuZweit() },
+    { t: 'Zu zweit spielen', w: 2, haupt: zuZweit() },
+    { t: 'Abbrechen', w: null }
+  ]);
+  gross();
+  art = await art;
+  if (!art) return;
+  const computer = S.sitze.length - S.menschen;
+  let n = Opa.dialog(art === 1 ? 'Alleine spielen' : 'Zu zweit spielen',
+    art === 1 ? 'Gegen wie viele Computer möchtest du spielen?' : 'Ihr spielt Rot gegen Blau. Sollen Computer mitspielen?',
+    (art === 1 ? [1, 2, 3] : [0, 1, 2]).map(c => ({ t: c === 0 ? 'Kein Computer' : c + ' Computer', w: c + art, haupt: c === Math.max(computer, 2 - art) && c <= 4 - art })).concat([{ t: 'Abbrechen', w: null }]));
+  gross();
+  n = await n;
+  if (n) start(n, art);
+}
+$('neu').onclick = auswahl;
+
+const alt = Opa.laden('wuerfel');
+const gueltig = alt && Array.isArray(alt.sitze) && SITZE[alt.sitze.length] && Array.isArray(alt.pos) && alt.pos.length === alt.sitze.length &&
+  alt.pos.every(P => Array.isArray(P) && P.length === 4 && P.every(r => Number.isInteger(r) && r >= -1 && r <= 43));
+if (gueltig) {
+  S = alt; S.sitze = SITZE[S.sitze.length]; S.menschen = S.menschen === 2 ? 2 : 1;
+  if (S.phase === 'zug' && !erlaubt(S.dran, S.w).length) beginn(S.dran);
+  baueBrett(); lauf();
+} else { start(2); auswahl(); }   // beim ersten Öffnen gleich fragen, wie gespielt wird
+</script>
+</body>
+</html>

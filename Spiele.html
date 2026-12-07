@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="dateien/icon.png">
+<link rel="icon" type="image/svg+xml" href="dateien/icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Spiele</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="dateien/gemeinsam.css">
+</head>
+<body>
+<header class="kopf"><h1>Hallo!</h1></header>
+<div class="status" id="status">Klicke auf eine Kachel, um zu starten. Zum Beenden oben rechts auf das X klicken.</div>
+<main class="uebersicht">
+  <img class="titelbild" src="dateien/titelbild.jpg" alt="" onerror="this.remove()">
+  <div class="kacheln">
+    <a class="kachel schmal" href="dateien/solitaer.html">
+      <svg viewBox="0 0 120 100"><rect x="14" y="14" width="52" height="74" rx="7" fill="#fff" stroke="#1b1b1b" stroke-width="4" transform="rotate(-10 40 50)"/><rect x="52" y="12" width="52" height="74" rx="7" fill="#fff" stroke="#1b1b1b" stroke-width="4" transform="rotate(8 78 50)"/><path d="M78 40c-7-10-20-2-14 9 3 6 14 14 14 14s11-8 14-14c6-11-7-19-14-9z" fill="#d62020" transform="rotate(8 78 50)"/></svg>
+      Solitär
+    </a>
+    <a class="kachel schmal" href="dateien/memory.html">
+      <svg viewBox="0 0 120 100"><rect x="8" y="16" width="46" height="68" rx="7" fill="#2f66b5" stroke="#1b1b1b" stroke-width="4"/><rect x="66" y="16" width="46" height="68" rx="7" fill="#fff" stroke="#1b1b1b" stroke-width="4"/><path d="M89 30l5.5 13 14 1-10.500 9 3.500 13.500L89 59l-12.500 7.500L80 53l-10.500-9 14-1z" fill="#f6b800" stroke="#1b1b1b" stroke-width="2"/><text x="31" y="62" font-size="38" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial">?</text></svg>
+      Memory
+    </a>
+    <a class="kachel schmal" href="dateien/muehle.html">
+      <svg viewBox="0 0 120 100"><g fill="none" stroke="#1b1b1b" stroke-width="4"><rect x="18" y="8" width="84" height="84"/><rect x="32" y="22" width="56" height="56"/><rect x="46" y="36" width="28" height="28"/><path d="M60 8v28M60 64v28M18 50h28M74 50h28"/></g><circle cx="18" cy="8" r="8" fill="#fff" stroke="#1b1b1b" stroke-width="3"/><circle cx="60" cy="8" r="8" fill="#fff" stroke="#1b1b1b" stroke-width="3"/><circle cx="102" cy="8" r="8" fill="#fff" stroke="#1b1b1b" stroke-width="3"/><circle cx="88" cy="78" r="8" fill="#1b1b1b"/><circle cx="46" cy="50" r="8" fill="#1b1b1b"/></svg>
+      Mühle
+    </a>
+    <a class="kachel schmal" href="dateien/dame.html">
+      <svg viewBox="0 0 120 100"><rect x="14" y="4" width="92" height="92" fill="#f0d9a8" stroke="#1b1b1b" stroke-width="4"/><g fill="#7a4a21"><rect x="37" y="4" width="23" height="23"/><rect x="83" y="4" width="23" height="23"/><rect x="14" y="27" width="23" height="23"/><rect x="60" y="27" width="23" height="23"/><rect x="37" y="50" width="23" height="23"/><rect x="83" y="50" width="23" height="23"/><rect x="14" y="73" width="23" height="23"/><rect x="60" y="73" width="23" height="23"/></g><circle cx="48.500" cy="61.500" r="9" fill="#fff" stroke="#1b1b1b" stroke-width="2.500"/><circle cx="71.500" cy="38.500" r="9" fill="#1b1b1b" stroke="#fff" stroke-width="2"/></svg>
+      Dame
+    </a>
+    <a class="kachel" href="dateien/viergewinnt.html">
+      <svg viewBox="0 0 120 100"><rect x="8" y="10" width="104" height="80" rx="10" fill="#1d4f9c" stroke="#0f2f63" stroke-width="4"/><g><circle cx="26" cy="30" r="9" fill="#f2ede1"/><circle cx="49" cy="30" r="9" fill="#f2ede1"/><circle cx="72" cy="30" r="9" fill="#f6c800"/><circle cx="95" cy="30" r="9" fill="#f2ede1"/><circle cx="26" cy="51" r="9" fill="#f2ede1"/><circle cx="49" cy="51" r="9" fill="#d62020"/><circle cx="72" cy="51" r="9" fill="#d62020"/><circle cx="95" cy="51" r="9" fill="#f6c800"/><circle cx="26" cy="72" r="9" fill="#d62020"/><circle cx="49" cy="72" r="9" fill="#f6c800"/><circle cx="72" cy="72" r="9" fill="#d62020"/><circle cx="95" cy="72" r="9" fill="#f6c800"/></g></svg>
+      Vier gewinnt
+    </a>
+    <a class="kachel" href="dateien/wuerfel.html">
+      <svg viewBox="0 0 120 100"><g fill="#fff" stroke="#1b1b1b" stroke-width="3"><circle cx="14" cy="50" r="9"/><circle cx="36" cy="50" r="9"/><circle cx="58" cy="50" r="9"/><circle cx="58" cy="28" r="9"/><circle cx="58" cy="72" r="9"/></g><circle cx="36" cy="50" r="6.500" fill="#d62020" stroke="#1b1b1b" stroke-width="2.500"/><circle cx="58" cy="28" r="6.500" fill="#1d4f9c" stroke="#1b1b1b" stroke-width="2.500"/><rect x="76" y="30" width="38" height="38" rx="8" fill="#fff" stroke="#1b1b1b" stroke-width="4"/><g fill="#1b1b1b"><circle cx="86" cy="40" r="3.500"/><circle cx="104" cy="40" r="3.500"/><circle cx="95" cy="49" r="3.500"/><circle cx="86" cy="58" r="3.500"/><circle cx="104" cy="58" r="3.500"/></g></svg>
+      Würfelspiel
+    </a>
+    <a class="kachel" href="dateien/kreuzwort.html">
+      <svg viewBox="0 0 120 100"><g fill="#fff" stroke="#1b1b1b" stroke-width="3"><rect x="12" y="38" width="24" height="24"/><rect x="36" y="38" width="24" height="24"/><rect x="60" y="38" width="24" height="24"/><rect x="84" y="38" width="24" height="24"/><rect x="60" y="14" width="24" height="24"/><rect x="60" y="62" width="24" height="24"/></g><g font-family="Arial" font-size="18" font-weight="700" text-anchor="middle"><text x="24" y="57">H</text><text x="48" y="57">A</text><text x="72" y="57">U</text><text x="96" y="57">S</text><text x="72" y="33">B</text><text x="72" y="81">S</text></g></svg>
+      Kreuzworträtsel
+    </a>
+    <a class="kachel blau" href="dateien/bilder.html">
+      <svg viewBox="0 0 120 100"><rect x="10" y="14" width="100" height="72" rx="6" fill="#fff" stroke="#1b1b1b" stroke-width="5"/><rect x="20" y="24" width="80" height="52" fill="#bfe0ff"/><circle cx="82" cy="38" r="8" fill="#f6b800"/><path d="M20 76l24-30 18 20 12-12 26 22z" fill="#2e7d32"/></svg>
+      Familienbilder
+    </a>
+    <a class="kachel blau" href="dateien/geburtstage.html">
+      <svg viewBox="0 0 120 100"><path d="M60 8c-5 7-6 11 0 15 6-4 5-8 0-15z" fill="#f6a000"/><rect x="56" y="24" width="8" height="20" fill="#d62020"/><rect x="22" y="44" width="76" height="22" rx="6" fill="#f9c6d0" stroke="#1b1b1b" stroke-width="4"/><rect x="10" y="64" width="100" height="26" rx="6" fill="#fff" stroke="#1b1b1b" stroke-width="4"/><path d="M12 76c8 8 16 8 24 0s16-8 24 0 16 8 24 0 16-8 24 0" fill="none" stroke="#d62020" stroke-width="4"/></svg>
+      Geburtstage
+    </a>
+    <a class="kachel blau" href="dateien/schreiben.html">
+      <svg viewBox="0 0 120 100"><rect x="18" y="8" width="62" height="84" rx="5" fill="#fff" stroke="#1b1b1b" stroke-width="4"/><path d="M30 28h38M30 42h38M30 56h24" stroke="#1b1b1b" stroke-width="4"/><path d="M96 26l12 12-40 40-16 4 4-16z" fill="#f6b800" stroke="#1b1b1b" stroke-width="4" stroke-linejoin="round"/></svg>
+      Schreiben
+    </a>
+  </div>
+</main>
+<a id="einrichten" href="einrichten.html" hidden>Einrichten</a>
+<script src="dateien/gemeinsam.js"></script>
+<script src="Geburtstage.txt"></script>
+<script>
+// Geburtstag heute oder morgen? Dann oben anzeigen.
+// Die Einrichtung gibt es nur im installierten Programm, nicht in der reinen Datei
+if (location.protocol.startsWith('http')) document.getElementById('einrichten').hidden = false;
+const g = Opa.geburtstage();
+const namen = n => g.filter(x => x.tage === n).map(x => x.name);
+const heute = namen(0), morgen = namen(1);
+if (heute.length) Opa.status('Heute ' + (heute.length > 1 ? 'haben ' : 'hat ') + heute.join(' und ') + ' Geburtstag!', 'gut');
+else if (morgen.length) Opa.status('Morgen ' + (morgen.length > 1 ? 'haben ' : 'hat ') + morgen.join(' und ') + ' Geburtstag.');
+</script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Solitär</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+body { background: #1f6b3a; }
+main { padding: 12px; align-items: stretch; }
+#tisch { position: relative; flex: 1; min-height: 380px; }
+.platz { position: absolute; border: 3px dashed rgba(255,255,255,.55); border-radius: 10px; color: rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: calc(var(--w) * .2); }
+.platz.sym { font-size: calc(var(--w) * .6); }
+.platz.klickbar { cursor: pointer; }
+.platz.klickbar:hover { border-color: #ffd23f; color: #ffd23f; }
+.schild { position: absolute; color: #fff; font-weight: 700; font-size: 22px; text-align: center; }
+.karte { position: absolute; border-radius: 10px; border: 2px solid #1b1b1b; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.35); overflow: hidden; }
+.karte.offen { cursor: pointer; }
+.karte.offen:hover { border-color: #ff9800; box-shadow: 0 0 0 4px #ff9800; }
+.karte.zu { background: #2f66b5 repeating-linear-gradient(45deg, transparent 0 9px, rgba(255,255,255,.16) 9px 18px); border-color: #fff; }
+.karte.zu.klickbar { cursor: pointer; }
+.karte.zu.klickbar:hover { box-shadow: 0 0 0 4px #ff9800; }
+.karte.rot { color: #d01818; }
+.karte.schwarz { color: #111; }
+.karte .ecke { position: absolute; left: 7%; top: 1%; font-size: calc(var(--w) * .33); font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.karte .ecke i { font-style: normal; margin-left: .12em; }
+.karte .mitte { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font-size: calc(var(--w) * .62); line-height: 1; }
+.karte.tipp { animation: blink .7s 4; box-shadow: 0 0 0 6px #ffd23f; }
+.karte.nein { animation: wackel .3s; }
+@keyframes blink { 50% { box-shadow: 0 0 0 6px #ff3d00; } }
+@keyframes wackel { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Solitär</h1>
+  <div class="rechts">
+    <button class="knopf" id="tipp">Tipp</button>
+    <button class="knopf" id="zurueck">Zug zurück</button>
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main><div id="tisch"></div></main>
+<script src="gemeinsam.js"></script>
+<script>
+// Karte k: 0..51, Farbe = k/13 (0 Pik, 1 Herz, 2 Karo, 3 Kreuz), Wert = k%13 (0 = Ass ... 12 = König)
+const SYM = ['♠︎', '♥︎', '♦︎', '♣︎'];
+const RANG = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'B', 'D', 'K'];
+const farbe = k => Math.floor(k / 13), wertK = k => k % 13, rot = k => farbe(k) === 1 || farbe(k) === 2;
+const STANDARD = 'Klicke auf eine Karte – sie legt sich von selbst an den richtigen Platz.';
+
+let S, verlauf = [], busy = false, tipp = null;
+
+function neuesSpiel() {
+  const d = Opa.mischen([...Array(52).keys()]);
+  S = { stapel: [], ablage: [], ziel: [[], [], [], []], spalten: [] };
+  for (let i = 0; i < 7; i++) {
+    const sp = [];
+    for (let j = 0; j <= i; j++) sp.push({ k: d.pop(), o: j === i });
+    S.spalten.push(sp);
+  }
+  S.stapel = d;
+  verlauf = []; tipp = null;
+  Opa.status(STANDARD);
+  sichern(); zeichne();
+}
+function sichern() { Opa.speichern('solitaer', { S, verlauf: verlauf.slice(-60) }); }
+function merke() { verlauf.push(JSON.stringify(S)); if (verlauf.length > 300) verlauf.shift(); }
+function gewonnen() { return S.ziel.every(z => z.length === 13); }
+
+function zielFuer(k) { return S.ziel[farbe(k)].length === wertK(k) ? farbe(k) : -1; }
+function spalteFuer(k, ausSpalte, idx) {
+  let leer = -1;
+  for (let d = 0; d < 7; d++) {
+    if (d === ausSpalte) continue;
+    const sp = S.spalten[d];
+    if (!sp.length) { if (leer < 0) leer = d; continue; }
+    const t = sp[sp.length - 1];
+    if (t.o && rot(t.k) !== rot(k) && wertK(t.k) === wertK(k) + 1) return d;
+  }
+  if (wertK(k) === 12 && leer >= 0 && !(ausSpalte >= 0 && idx === 0)) return leer;
+  return -1;
+}
+function aufdecken(c) { const sp = S.spalten[c]; if (sp.length) sp[sp.length - 1].o = true; }
+
+function nach(text) {
+  tipp = null;
+  sichern();
+  if (gewonnen()) { Opa.status('Gewonnen! Alle Karten sind einsortiert. Glückwunsch!', 'gut'); return zeichne(); }
+  Opa.status(text || STANDARD);
+  zeichne();
+  if (!S.stapel.length && !S.ablage.length && S.spalten.every(sp => sp.every(x => x.o))) autoFertig();
+}
+function autoFertig() {
+  busy = true;
+  Opa.status('Geschafft! Der Rest legt sich von selbst ab …', 'gut');
+  const schritt = () => {
+    for (let c = 0; c < 7; c++) {
+      const sp = S.spalten[c];
+      if (sp.length && zielFuer(sp[sp.length - 1].k) >= 0) {
+        const k = sp.pop().k;
+        S.ziel[farbe(k)].push(k);
+        zeichne();
+        return setTimeout(schritt, 140);
+      }
+    }
+    busy = false; verlauf = [];
+    nach();
+  };
+  schritt();
+}
+function gehtNicht(el) {
+  Opa.status('Diese Karte kann gerade nirgends hin. Versuche eine andere oder klicke auf den Stapel.', 'schlecht');
+  if (el) { el.classList.remove('nein'); void el.offsetWidth; el.classList.add('nein'); }
+}
+function klickStapel() {
+  if (busy) return;
+  if (S.stapel.length) { merke(); S.ablage.push(S.stapel.pop()); }
+  else if (S.ablage.length) { merke(); S.stapel = S.ablage.reverse(); S.ablage = []; return nach('Der Stapel beginnt wieder von vorn.'); }
+  else return;
+  nach();
+}
+function klickAblage(el) {
+  if (busy || !S.ablage.length) return;
+  const k = S.ablage[S.ablage.length - 1];
+  const z = zielFuer(k);
+  if (z >= 0) { merke(); S.ablage.pop(); S.ziel[z].push(k); return nach(); }
+  const d = spalteFuer(k, -1, 0);
+  if (d < 0) return gehtNicht(el);
+  merke(); S.ablage.pop(); S.spalten[d].push({ k, o: true });
+  nach();
+}
+function klickSpalte(c, i, el) {
+  if (busy) return;
+  const sp = S.spalten[c], ka = sp[i];
+  if (!ka.o) return;
+  if (i === sp.length - 1) {
+    const z = zielFuer(ka.k);
+    if (z >= 0) { merke(); sp.pop(); S.ziel[z].push(ka.k); aufdecken(c); return nach(); }
+  }
+  const d = spalteFuer(ka.k, c, i);
+  if (d < 0) return gehtNicht(el);
+  merke();
+  S.spalten[d].push(...sp.splice(i));
+  aufdecken(c);
+  nach();
+}
+function findeTipp() {
+  for (let c = 0; c < 7; c++) {
+    const sp = S.spalten[c];
+    if (sp.length && zielFuer(sp[sp.length - 1].k) >= 0) return { typ: 'spalte', c, i: sp.length - 1 };
+  }
+  for (let c = 0; c < 7; c++) {
+    const sp = S.spalten[c], i = sp.findIndex(x => x.o);
+    if (i >= 0 && spalteFuer(sp[i].k, c, i) >= 0) return { typ: 'spalte', c, i };
+  }
+  if (S.ablage.length) {
+    const k = S.ablage[S.ablage.length - 1];
+    if (zielFuer(k) >= 0 || spalteFuer(k, -1, 0) >= 0) return { typ: 'ablage' };
+  }
+  if (S.stapel.length || S.ablage.length) return { typ: 'stapel' };
+  return null;
+}
+
+function zeichne() {
+  const t = document.getElementById('tisch');
+  t.innerHTML = '';
+  const B = t.clientWidth, Hh = t.clientHeight, lu = 12, absatz = 26;
+  let W = Math.min(128, (B - 9 * lu - 2 * absatz) / 10), H = W * 1.4;
+  if (H > Hh * 0.39) { H = Hh * 0.39; W = H / 1.4; }
+  t.style.setProperty('--w', W + 'px');
+  const breit = 10 * W + 9 * lu + 2 * absatz, x0 = Math.max(0, (B - breit) / 2);
+  const xs = c => x0 + W + lu + absatz + c * (W + lu);
+  const xz = x0 + W + lu + absatz + 7 * (W + lu) + absatz - lu;
+
+  const platz = (x, y, text, kl) => {
+    const e = document.createElement('div');
+    e.className = 'platz' + (kl ? ' ' + kl : '');
+    e.style.cssText = `left:${x}px;top:${y}px;width:${W}px;height:${H}px`;
+    e.textContent = text || '';
+    t.appendChild(e);
+    return e;
+  };
+  const karte = (k, offen, x, y) => {
+    const e = document.createElement('div');
+    e.className = 'karte ' + (offen ? 'offen ' + (rot(k) ? 'rot' : 'schwarz') : 'zu');
+    e.style.cssText = `left:${x}px;top:${y}px;width:${W}px;height:${H}px`;
+    if (offen) e.innerHTML = `<span class="ecke">${RANG[wertK(k)]}<i>${SYM[farbe(k)]}</i></span><span class="mitte">${SYM[farbe(k)]}</span>`;
+    t.appendChild(e);
+    return e;
+  };
+  const schild = (x, y, text) => {
+    const e = document.createElement('div');
+    e.className = 'schild';
+    e.style.cssText = `left:${x - 20}px;top:${y}px;width:${W + 40}px`;
+    e.textContent = text;
+    t.appendChild(e);
+  };
+
+  // Stapel und Ablage (links)
+  if (S.stapel.length) {
+    const e = karte(0, false, x0, 0);
+    e.classList.add('klickbar');
+    if (tipp && tipp.typ === 'stapel') e.classList.add('tipp');
+    e.onclick = klickStapel;
+  } else {
+    const e = platz(x0, 0, S.ablage.length ? 'Noch einmal von vorn' : 'leer', S.ablage.length ? 'klickbar' : '');
+    if (S.ablage.length) e.onclick = klickStapel;
+  }
+  schild(x0, H + 4, 'Stapel (' + S.stapel.length + ')');
+  const ya = H + 42;
+  if (S.ablage.length) {
+    const e = karte(S.ablage[S.ablage.length - 1], true, x0, ya);
+    if (tipp && tipp.typ === 'ablage') e.classList.add('tipp');
+    e.onclick = () => klickAblage(e);
+  } else platz(x0, ya, '');
+  schild(x0, ya + H + 4, 'Gezogene Karte');
+
+  // Zielstapel (rechts, 2 x 2)
+  for (let f = 0; f < 4; f++) {
+    const x = xz + (f % 2) * (W + lu), y = Math.floor(f / 2) * (H + lu);
+    const z = S.ziel[f];
+    if (z.length) karte(z[z.length - 1], true, x, y).style.cursor = 'default';
+    else platz(x, y, SYM[f], 'sym');
+  }
+  schild(xz + (W + lu) / 2, 2 * (H + lu), 'Hier ablegen: Ass bis König');
+
+  // Spalten
+  for (let c = 0; c < 7; c++) {
+    const sp = S.spalten[c], x = xs(c);
+    if (!sp.length) { platz(x, 0, 'König'); continue; }
+    const zu = sp.filter(k => !k.o).length, auf = sp.length - zu;
+    const dz = Math.min(18, H * 0.13);
+    const da = auf > 1 ? Math.max(20, Math.min(W * 0.42, (Hh - H - zu * dz) / (auf - 1))) : 0;
+    let y = 0;
+    sp.forEach((ka, i) => {
+      const e = karte(ka.k, ka.o, x, y);
+      if (ka.o) {
+        if (tipp && tipp.typ === 'spalte' && tipp.c === c && i >= tipp.i) e.classList.add('tipp');
+        e.onclick = () => klickSpalte(c, i, e);
+      }
+      y += ka.o ? da : dz;
+    });
+  }
+  document.getElementById('zurueck').disabled = busy || !verlauf.length;
+}
+
+document.getElementById('tipp').onclick = () => {
+  if (busy || gewonnen()) return;
+  tipp = findeTipp();
+  if (!tipp) Opa.status('Es geht kein Zug mehr. Klicke auf „Neues Spiel“.', 'schlecht');
+  else if (tipp.typ === 'stapel') Opa.status(S.stapel.length ? 'Tipp: Klicke links auf den Stapel und ziehe eine neue Karte.' : 'Tipp: Klicke links auf „Noch einmal von vorn“.');
+  else Opa.status('Tipp: Klicke auf die blinkende Karte.');
+  zeichne();
+};
+document.getElementById('zurueck').onclick = () => {
+  if (busy || !verlauf.length) return;
+  S = JSON.parse(verlauf.pop());
+  tipp = null;
+  Opa.status(STANDARD);
+  sichern(); zeichne();
+};
+document.getElementById('neu').onclick = async () => {
+  if (busy) return;
+  if (gewonnen() || await Opa.frageNeu()) neuesSpiel();
+};
+window.addEventListener('resize', zeichne);
+
+const alt = Opa.laden('solitaer');
+if (alt && alt.S && alt.S.spalten) {
+  S = alt.S; verlauf = alt.verlauf || [];
+  Opa.status(gewonnen() ? 'Gewonnen! Klicke auf „Neues Spiel“.' : STANDARD, gewonnen() ? 'gut' : '');
+  zeichne();
+} else neuesSpiel();
+</script>
+</body>
+</html>

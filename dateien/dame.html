@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Dame</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+:root { --f: max(46px, min(80px, calc((100vh - 182px) / 8))); }
+#brett { display: grid; grid-template-columns: repeat(8, var(--f)); border: 5px solid #3d2710; border-radius: 6px; }
+.feld { width: var(--f); height: var(--f); display: flex; align-items: center; justify-content: center; position: relative; }
+.feld.hell { background: #f0d9a8; }
+.feld.dunkel { background: #8a5a2b; }
+.feld.letzter { background: #c79a3a; }
+.feld.ziel { cursor: pointer; }
+.feld.ziel::after { content: ""; width: 42%; height: 42%; border-radius: 50%; background: #2bd13b; border: 3px solid #0c5d14; }
+.stein { width: 80%; height: 80%; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: calc(var(--f) * .42); }
+.stein.weiss { background: #fff; border: 4px solid #1b1b1b; color: #b8860b; cursor: pointer; }
+.stein.schwarz { background: #1b1b1b; border: 4px solid #888; color: #ffd23f; }
+.stein.dame { box-shadow: inset 0 0 0 5px #e0a800; }
+.stein.kann { outline: 5px solid #ff9800; }
+.stein.wahl { outline: 7px solid #2bd13b; }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" href="../Spiele.html">◀ Zur Übersicht</a>
+  <h1>Dame</h1>
+  <div class="rechts">
+    <button class="knopf" id="zurueck">Zug zurück</button>
+    <button class="knopf" id="neu">Neues Spiel</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div class="info"><b>Du</b>Weiß, von unten nach oben<br>Steine<span class="gross" id="n1"></span></div>
+  <div id="brett"></div>
+  <div class="info"><b>Computer</b>Schwarz<br>Steine<span class="gross" id="n2"></span>Stufe: <span id="stufe"></span></div>
+</main>
+<script src="gemeinsam.js"></script>
+<script>
+// Feld: 0 leer, 1 weißer Stein, 2 weiße Dame, -1 schwarzer Stein, -2 schwarze Dame
+// Weiß (Mensch) zieht nach oben. Regeln: Schlagzwang, Steine schlagen nur vorwärts, Damen ziehen beliebig weit.
+const RICHT = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+const drin = (r, c) => r >= 0 && r <= 7 && c >= 0 && c <= 7;
+
+let Z, verlauf = [], stufe = 'leicht', busy = false, geaendert = false, hinweis = '';
+
+function neuerStand() {
+  const b = Array(64).fill(0);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2) { if (r < 3) b[r * 8 + c] = -1; else if (r > 4) b[r * 8 + c] = 1; }
+  return { b, zug: 1, wahl: -1, kette: -1, ende: 0, ruhe: 0, letzter: [] };
+}
+function kopie(o) { return JSON.parse(JSON.stringify(o)); }
+
+function schritte(b, i) {
+  const f = b[i], s = f > 0 ? 1 : -1, r = i >> 3, c = i & 7, sch = [], zg = [];
+  if (f === 1 || f === -1) {
+    const dr = -s;
+    for (const dc of [-1, 1]) {
+      const r1 = r + dr, c1 = c + dc;
+      if (!drin(r1, c1)) continue;
+      const m = b[r1 * 8 + c1];
+      if (!m) zg.push(r1 * 8 + c1);
+      else if (m * s < 0) {
+        const r2 = r1 + dr, c2 = c1 + dc;
+        if (drin(r2, c2) && !b[r2 * 8 + c2]) sch.push({ n: r2 * 8 + c2, w: r1 * 8 + c1 });
+      }
+    }
+  } else {
+    for (const [dr, dc] of RICHT) {
+      let r1 = r + dr, c1 = c + dc;
+      while (drin(r1, c1) && !b[r1 * 8 + c1]) { zg.push(r1 * 8 + c1); r1 += dr; c1 += dc; }
+      if (drin(r1, c1) && b[r1 * 8 + c1] * s < 0) {
+        const w = r1 * 8 + c1;
+        r1 += dr; c1 += dc;
+        while (drin(r1, c1) && !b[r1 * 8 + c1]) { sch.push({ n: r1 * 8 + c1, w }); r1 += dr; c1 += dc; }
+      }
+    }
+  }
+  return { sch, zg };
+}
+function hatSchlag(b, s) {
+  for (let i = 0; i < 64; i++) if (b[i] * s > 0 && schritte(b, i).sch.length) return true;
+  return false;
+}
+// führt einen Schritt aus; gibt true zurück, wenn der Stein zur Dame wurde
+function fuehre(b, v, n, w) {
+  b[n] = b[v]; b[v] = 0;
+  if (w >= 0) b[w] = 0;
+  const r = n >> 3;
+  if (b[n] === 1 && r === 0) { b[n] = 2; return true; }
+  if (b[n] === -1 && r === 7) { b[n] = -2; return true; }
+  return false;
+}
+function kette(b, i, pfad, aus) {
+  for (const x of schritte(b, i).sch) {
+    const b2 = b.slice();
+    const um = fuehre(b2, i, x.n, x.w);
+    const p = pfad.concat([{ v: i, n: x.n, w: x.w }]);
+    if (um || !schritte(b2, x.n).sch.length) aus.push(p); else kette(b2, x.n, p, aus);
+  }
+}
+function folgen(b, s) {
+  const aus = [], pflicht = hatSchlag(b, s);
+  for (let i = 0; i < 64; i++) if (b[i] * s > 0) {
+    if (pflicht) kette(b, i, [], aus);
+    else for (const n of schritte(b, i).zg) aus.push([{ v: i, n, w: -1 }]);
+  }
+  return aus;
+}
+function wert(b) {
+  let v = 0;
+  for (let i = 0; i < 64; i++) {
+    const f = b[i]; if (!f) continue;
+    const r = i >> 3;
+    if (f === 1) v += 100 + (7 - r) * 4; else if (f === 2) v += 330;
+    else if (f === -1) v -= 100 + r * 4; else v -= 330;
+  }
+  return v;
+}
+function suche(b, s, t, al, be) {
+  const z = folgen(b, s);
+  if (!z.length) return -100000 - t;
+  if (t <= 0 && (z[0][0].w < 0 || t <= -6)) return s * wert(b);
+  let best = -Infinity;
+  for (const f of z) {
+    const b2 = b.slice();
+    for (const x of f) fuehre(b2, x.v, x.n, x.w);
+    const v = -suche(b2, -s, t - 1, -be, -al);
+    if (v > best) best = v;
+    if (best > al) al = best;
+    if (al >= be) break;
+  }
+  return best;
+}
+function besteFolge() {
+  const t = { leicht: 1, mittel: 3, schwer: 6 }[stufe];
+  const rauschen = { leicht: 70, mittel: 6, schwer: 0 }[stufe];
+  let best = -Infinity, wahl = [];
+  for (const f of folgen(Z.b, -1)) {
+    const b2 = Z.b.slice();
+    for (const x of f) fuehre(b2, x.v, x.n, x.w);
+    const v = -suche(b2, 1, t - 1, -Infinity, Infinity) + Math.random() * rauschen;
+    if (v > best) { best = v; wahl = [f]; } else if (v === best) wahl.push(f);
+  }
+  return wahl[Math.floor(Math.random() * wahl.length)];
+}
+
+function sichern() { Opa.speichern('dame', { Z, verlauf, stufe, geaendert }); }
+function schnappschuss() { verlauf.push(kopie(Z)); if (verlauf.length > 80) verlauf.shift(); geaendert = false; }
+
+function zeichne() {
+  const b = Z.b, brett = document.getElementById('brett');
+  const meinZug = Z.zug === 1 && !Z.ende && !busy;
+  const pflicht = meinZug && hatSchlag(b, 1);
+  let ziele = [];
+  if (meinZug && Z.wahl >= 0) { const st = schritte(b, Z.wahl); ziele = pflicht ? st.sch.map(x => x.n) : st.zg; }
+  brett.innerHTML = '';
+  for (let i = 0; i < 64; i++) {
+    const r = i >> 3, c = i & 7;
+    const f = document.createElement('div');
+    f.className = 'feld ' + ((r + c) % 2 ? 'dunkel' : 'hell') + (Z.letzter.includes(i) ? ' letzter' : '') + (ziele.includes(i) ? ' ziel' : '');
+    if (b[i]) {
+      const st = document.createElement('div');
+      let kl = 'stein ' + (b[i] > 0 ? 'weiss' : 'schwarz') + (Math.abs(b[i]) === 2 ? ' dame' : '');
+      if (i === Z.wahl) kl += ' wahl';
+      else if (pflicht && Z.kette < 0 && b[i] > 0 && schritte(b, i).sch.length) kl += ' kann';
+      st.className = kl;
+      if (Math.abs(b[i]) === 2) st.textContent = 'D';
+      f.appendChild(st);
+    }
+    f.onclick = () => klick(i);
+    brett.appendChild(f);
+  }
+  document.getElementById('n1').textContent = b.filter(x => x > 0).length;
+  document.getElementById('n2').textContent = b.filter(x => x < 0).length;
+  document.getElementById('stufe').textContent = Opa.stufenName[stufe];
+  document.getElementById('zurueck').disabled = busy || (verlauf.length < 2 && !geaendert);
+
+  if (Z.ende === 1) return Opa.status('Du hast gewonnen! Glückwunsch!', 'gut');
+  if (Z.ende === 2) return Opa.status('Der Computer hat gewonnen. Gleich noch einmal?', 'schlecht');
+  if (Z.ende === 3) return Opa.status('Unentschieden – keiner kommt mehr voran.');
+  if (Z.zug !== 1) return Opa.status('Der Computer zieht …');
+  if (hinweis) return Opa.status(hinweis, 'schlecht');
+  if (Z.kette >= 0) Opa.status('Weiter schlagen: Klicke auf das grün markierte Feld.', 'gut');
+  else if (Z.wahl >= 0) Opa.status('Klicke jetzt auf ein grün markiertes Feld.');
+  else if (pflicht) Opa.status('Du bist dran und musst schlagen: Klicke auf einen orange markierten Stein.');
+  else Opa.status('Du bist dran: Klicke auf einen deiner weißen Steine.');
+}
+
+function klick(i) {
+  if (busy || Z.ende || Z.zug !== 1) return;
+  hinweis = '';
+  const b = Z.b, pflicht = hatSchlag(b, 1);
+  if (b[i] > 0) {
+    if (Z.kette >= 0) return zeichne();
+    const st = schritte(b, i);
+    if (pflicht ? st.sch.length : st.zg.length) Z.wahl = i;
+    else { Z.wahl = -1; hinweis = pflicht ? 'Du musst schlagen. Nimm einen orange markierten Stein.' : 'Dieser Stein kann gerade nicht ziehen. Nimm einen anderen.'; }
+    return zeichne();
+  }
+  if (Z.wahl < 0 || b[i]) return;
+  const st = schritte(b, Z.wahl);
+  if (pflicht) {
+    const x = st.sch.find(y => y.n === i);
+    if (!x) return;
+    geaendert = true;
+    const um = fuehre(b, Z.wahl, i, x.w);
+    Z.ruhe = 0; Z.letzter = [];
+    if (!um && schritte(b, i).sch.length) { Z.kette = i; Z.wahl = i; sichern(); return zeichne(); }
+    return zugFertig();
+  }
+  if (!st.zg.includes(i)) return;
+  geaendert = true;
+  Z.ruhe = b[Z.wahl] === 1 ? 0 : Z.ruhe + 1;
+  fuehre(b, Z.wahl, i, -1);
+  Z.letzter = [];
+  zugFertig();
+}
+function zugFertig() {
+  Z.wahl = -1; Z.kette = -1; Z.zug = -1;
+  if (!folgen(Z.b, -1).length) Z.ende = 1;
+  else if (Z.ruhe >= 50) Z.ende = 3;
+  if (Z.ende) { sichern(); return zeichne(); }
+  computerStart();
+}
+function computerStart() {
+  busy = true; sichern(); zeichne();
+  setTimeout(() => {
+    const f = besteFolge();
+    Z.ruhe = (f[0].w >= 0 || Z.b[f[0].v] === -1) ? 0 : Z.ruhe + 1;
+    Z.letzter = [f[0].v];
+    let k = 0;
+    const schritt = () => {
+      const x = f[k++];
+      fuehre(Z.b, x.v, x.n, x.w);
+      Z.letzter.push(x.n);
+      if (k < f.length) { zeichne(); return setTimeout(schritt, 550); }
+      Z.zug = 1; busy = false;
+      if (!folgen(Z.b, 1).length) { Z.ende = 2; geaendert = true; }
+      else if (Z.ruhe >= 50) { Z.ende = 3; geaendert = true; }
+      else schnappschuss();
+      sichern(); zeichne();
+    };
+    schritt();
+  }, 700);
+}
+document.getElementById('zurueck').onclick = () => {
+  if (busy) return;
+  if (!geaendert) { if (verlauf.length < 2) return; verlauf.pop(); }
+  Z = kopie(verlauf[verlauf.length - 1]);
+  geaendert = false; hinweis = '';
+  sichern(); zeichne();
+};
+document.getElementById('neu').onclick = async () => {
+  if (busy) return;
+  const s = await Opa.frageStufe(stufe);
+  if (!s) return;
+  stufe = s; start();
+};
+function start() { Z = neuerStand(); verlauf = []; hinweis = ''; schnappschuss(); sichern(); zeichne(); }
+
+const alt = Opa.laden('dame');
+if (alt && alt.Z && alt.verlauf && alt.verlauf.length) {
+  Z = alt.Z; verlauf = alt.verlauf; stufe = alt.stufe || 'leicht'; geaendert = !!alt.geaendert;
+  if (Z.zug !== 1 && !Z.ende) {
+    // Fenster wurde geschlossen, während der Computer am Zug war: Stand vor dem eigenen Zug wiederherstellen
+    Z = kopie(verlauf[verlauf.length - 1]); geaendert = false;
+  }
+  zeichne();
+} else start();
+</script>
+</body>
+</html>

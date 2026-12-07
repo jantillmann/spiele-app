@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Schreiben</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="gemeinsam.css">
+<style>
+main { align-items: stretch; padding: 12px 18px; }
+
+/* Liste der Texte */
+#liste { flex: 1; max-width: 1400px; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 150px; gap: 14px; overflow-y: auto; align-content: start; padding: 2px; }
+.text-kachel {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 10px 18px; font: inherit; text-align: left; cursor: pointer; overflow: hidden;
+  background: #fff; border: 4px solid #1f3a5f; border-radius: 18px; color: #1b1b1b;
+}
+.text-kachel:hover { background: #ffe58a; }
+.text-kachel:focus-visible { outline: 5px solid #ff9800; outline-offset: 2px; }
+.text-kachel .titel { font-size: 32px; font-weight: 800; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text-kachel .anfang { font-size: 23px; color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text-kachel .datum { font-size: 21px; color: #1f3a5f; font-weight: 700; }
+.text-kachel.neu { background: #2e7d32; border-color: #14451a; color: #fff; align-items: center; text-align: center; font-size: 34px; font-weight: 800; }
+.text-kachel.neu:hover { background: #1f5f24; }
+.text-kachel.neu span { font-size: 54px; line-height: 1; }
+
+/* Schreibblatt */
+#blatt { flex: 1; max-width: 1150px; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+#leiste { flex: none; display: flex; align-items: center; gap: 14px; }
+#leiste .wort { font-size: 26px; font-weight: 700; }
+.format { min-width: 230px; min-height: 62px; }
+#fUeberschrift { font-size: 32px; font-weight: 800; }
+#fText { font-size: 26px; font-weight: 400; }
+.format.an { background: #1f3a5f; color: #fff; border-color: #1f3a5f; box-shadow: 0 0 0 4px #ffb300; }
+.format.an:hover { background: #1f3a5f; }
+#seite {
+  flex: 1; min-height: 0; overflow-y: auto;
+  background: #fff; border: 3px solid #b9ad8e; border-radius: 14px; box-shadow: 0 3px 10px rgba(0,0,0,.2);
+  padding: 18px 34px; outline: 0; cursor: text;
+  user-select: text; -webkit-user-select: text;
+  font-size: 29px; line-height: 1.5;
+}
+#seite:focus { border-color: #1f3a5f; }
+#seite p { margin: 0 0 6px; }
+#seite h2 { margin: 10px 0 8px; font-size: 42px; font-weight: 800; line-height: 1.2; }
+#seite h2:first-child { margin-top: 0; }
+#druck { display: none; }
+
+@media print {
+  body { background: #fff; overflow: visible; display: block; height: auto; }
+  .kopf, .status, main { display: none !important; }
+  #druck { display: block; padding: 10mm; font-size: 14pt; line-height: 1.5; }
+  #druck h2 { font-size: 22pt; margin: 6mm 0 3mm; }
+  #druck p { margin: 0 0 2mm; min-height: 1.5em; }
+}
+</style>
+</head>
+<body>
+<header class="kopf">
+  <a class="knopf" id="uebersicht" href="../Spiele.html">◀ Zur Übersicht</a>
+  <button class="knopf haupt" id="fertig" hidden>◀ Fertig</button>
+  <h1>Schreiben</h1>
+  <div class="rechts">
+    <button class="knopf" id="drucken" hidden>Drucken</button>
+    <button class="knopf" id="loeschen" hidden>Löschen</button>
+  </div>
+</header>
+<div id="status" class="status"></div>
+<main>
+  <div id="liste"></div>
+  <div id="blatt" hidden>
+    <div id="leiste">
+      <span class="wort">Diese Zeile ist:</span>
+      <button class="knopf format" id="fUeberschrift">Überschrift</button>
+      <button class="knopf format" id="fText">Text</button>
+    </div>
+    <div id="seite" contenteditable="true" spellcheck="true" lang="de"></div>
+  </div>
+</main>
+<div id="druck"></div>
+<script src="gemeinsam.js"></script>
+<script>
+// Texte: [{id, html, geaendert}] – liegen im Speicher des Browsers auf diesem Gerät.
+// Ein Text besteht nur aus Überschriften (h2) und Absätzen (p).
+let texte = Opa.laden('texte') || [];
+let offen = null, timer = null;
+const $ = id => document.getElementById(id);
+const seite = $('seite');
+const LEER = '<p><br></p>';
+const HINWEIS = 'Einfach losschreiben. Alles wird von selbst gespeichert.';
+try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
+
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+// Lässt nur Überschriften, Absätze und Zeilenumbrüche durch
+function sauber(html) {
+  const d = document.createElement('div');
+  d.innerHTML = html || '';
+  let aus = '';
+  d.querySelectorAll('br').forEach(b => b.replaceWith('\n'));   // Zeilenwechsel innerhalb eines Absatzes behalten
+  for (const k of d.childNodes) {
+    const text = k.textContent.replace(/ /g, ' ').replace(/\n+$/, '');
+    if (k.nodeType === 3) { if (text.trim()) aus += '<p>' + esc(text) + '</p>'; continue; }
+    if (k.nodeType !== 1) continue;
+    const tag = /^H[1-6]$/.test(k.tagName) ? 'h2' : 'p';
+    aus += '<' + tag + '>' + (text.trim() ? esc(text).replace(/\n/g, '<br>') : '<br>') + '</' + tag + '>';
+  }
+  return aus || LEER;
+}
+function zeilen(html) {
+  const d = document.createElement('div');
+  d.innerHTML = html || '';
+  return [...d.children].map(k => k.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+// Texte aus der ersten Fassung (Überschrift und Text getrennt) übernehmen
+texte.forEach(t => {
+  if (t.html === undefined) {
+    t.html = (t.titel ? '<h2>' + esc(t.titel) + '</h2>' : '') + (t.text || '').split('\n').map(z => '<p>' + (z ? esc(z) : '<br>') + '</p>').join('');
+    delete t.titel; delete t.text;
+  }
+});
+
+function sichern() { Opa.speichern('texte', texte); }
+function datumText(ms) {
+  const d = new Date(ms);
+  return d.getDate() + '. ' + Opa.MONATE[d.getMonth()] + ' ' + d.getFullYear();
+}
+function zeigeListe() {
+  texte = texte.filter(t => zeilen(t.html).length);   // leere Blätter nicht aufheben
+  sichern();
+  offen = null;
+  $('blatt').hidden = $('fertig').hidden = $('drucken').hidden = $('loeschen').hidden = true;
+  $('liste').hidden = $('uebersicht').hidden = false;
+  const l = $('liste');
+  l.innerHTML = '';
+  const neu = document.createElement('button');
+  neu.className = 'text-kachel neu';
+  neu.innerHTML = '<span>+</span>Neuen Text schreiben';
+  neu.onclick = neuerText;
+  l.appendChild(neu);
+  texte.slice().sort((a, b) => b.geaendert - a.geaendert).forEach(t => {
+    const z = zeilen(t.html);
+    const e = document.createElement('button');
+    e.className = 'text-kachel';
+    for (const [kl, inhalt] of [['titel', z[0].slice(0, 60)], ['anfang', z.slice(1).join(' ').slice(0, 80)], ['datum', datumText(t.geaendert)]]) {
+      const d = document.createElement('div');
+      d.className = kl; d.textContent = inhalt;
+      e.appendChild(d);
+    }
+    e.onclick = () => oeffne(t.id);
+    l.appendChild(e);
+  });
+  Opa.status(texte.length ? 'Klicke auf einen Text, um ihn zu öffnen – oder auf das grüne Feld für einen neuen.' : 'Klicke auf das grüne Feld, um einen Text zu schreiben.');
+}
+function neuerText() {
+  const t = { id: Date.now().toString(36), html: LEER, geaendert: Date.now() };
+  texte.push(t);
+  oeffne(t.id);
+}
+function oeffne(id) {
+  offen = texte.find(t => t.id === id);
+  if (!offen) return zeigeListe();
+  $('liste').hidden = $('uebersicht').hidden = true;
+  $('blatt').hidden = $('fertig').hidden = $('drucken').hidden = $('loeschen').hidden = false;
+  seite.innerHTML = sauber(offen.html);
+  Opa.status(HINWEIS);
+  seite.focus();
+  // Schreibmarke ans Ende setzen
+  const r = document.createRange();
+  r.selectNodeContents(seite); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  seite.scrollTop = seite.scrollHeight;
+  zeigeFormat();
+}
+
+/* ---------- Schreiben ---------- */
+function block() {
+  const s = getSelection();
+  if (!s.rangeCount) return null;
+  let k = s.anchorNode;
+  while (k && k.parentNode !== seite) k = k.parentNode;
+  return k && k.nodeType === 1 ? k : null;
+}
+function zeigeFormat() {
+  const b = block(), h = !!b && b.tagName === 'H2';
+  $('fUeberschrift').classList.toggle('an', h);
+  $('fText').classList.toggle('an', !h);
+}
+function setzeFormat(tag) {
+  if (!offen) return;
+  seite.focus();
+  document.execCommand('formatBlock', false, tag);
+  zeigeFormat(); eingabe();
+}
+function ordnen() {
+  // Das Blatt soll immer aus ganzen Zeilen (p oder h2) bestehen
+  if (!seite.firstChild || seite.innerHTML === '<br>') {
+    seite.innerHTML = LEER;
+    const r = document.createRange(); r.setStart(seite.firstChild, 0); r.collapse(true);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  } else if ([...seite.childNodes].some(k => k.nodeType === 3 && k.textContent.trim()) || seite.querySelector(':scope > div')) {
+    document.execCommand('formatBlock', false, 'p');
+  }
+}
+function uebernehmen() {
+  if (!offen) return;
+  clearTimeout(timer);
+  offen.html = sauber(seite.innerHTML);
+  offen.geaendert = Date.now();
+  sichern();
+  Opa.status('Gespeichert.', 'gut');
+}
+function eingabe() {
+  clearTimeout(timer);
+  timer = setTimeout(uebernehmen, 600);
+}
+seite.addEventListener('input', () => { ordnen(); zeigeFormat(); eingabe(); });
+seite.addEventListener('keydown', e => {
+  // Nach einer Überschrift geht es mit normalem Text weiter
+  if (e.key === 'Enter' && !e.shiftKey) {
+    const vorher = block();
+    if (vorher && vorher.tagName === 'H2') setTimeout(() => {
+      const b = block();
+      if (b && b !== vorher && b.tagName === 'H2' && !b.textContent.trim()) document.execCommand('formatBlock', false, 'p');
+      zeigeFormat();
+    }, 0);
+  }
+  // Fett, kursiv und unterstrichen gibt es hier nicht
+  if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) e.preventDefault();
+});
+// Eingefügtes immer als reinen Text übernehmen
+seite.addEventListener('paste', e => {
+  e.preventDefault();
+  document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+});
+seite.addEventListener('drop', e => e.preventDefault());
+document.addEventListener('selectionchange', () => { if (offen) zeigeFormat(); });
+// Die Format-Knöpfe dürfen die Schreibmarke nicht aus dem Blatt nehmen
+for (const [id, tag] of [['fUeberschrift', 'h2'], ['fText', 'p']]) {
+  $(id).addEventListener('mousedown', e => e.preventDefault());
+  $(id).addEventListener('click', () => setzeFormat(tag));
+}
+window.addEventListener('pagehide', uebernehmen);
+document.addEventListener('visibilitychange', () => { if (document.hidden) uebernehmen(); });
+
+$('fertig').onclick = () => { uebernehmen(); zeigeListe(); };
+$('loeschen').onclick = async () => {
+  const ja = await Opa.dialog('Text löschen', 'Soll dieser Text wirklich gelöscht werden? Er ist danach weg.', [
+    { t: 'Nein, behalten', w: null, haupt: true }, { t: 'Ja, löschen', w: true }]);
+  if (!ja) return;
+  clearTimeout(timer);
+  texte = texte.filter(t => t !== offen);
+  zeigeListe();
+};
+$('drucken').onclick = () => {
+  uebernehmen();
+  $('druck').innerHTML = sauber(offen.html);
+  window.print();
+};
+zeigeListe();
+</script>
+</body>
+</html>
